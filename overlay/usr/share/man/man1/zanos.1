@@ -1,0 +1,274 @@
+.TH ZANOS 1 "22 December 2026" "ZanOS 1.1" "User Commands"
+.SH NAME
+zanos \- ZanOS 1.1 Northern Lights desktop system and its commands
+.SH SYNOPSIS
+.B man zanos
+.SH DESCRIPTION
+ZanOS is a Linux desktop system for 64-bit (x86-64) PCs. It uses the Xfce
+desktop. The image is a live system: it starts from a USB stick or a disc
+without changing a disk. It also has the ZanOS Installer, which copies the
+system to a disk.
+.PP
+The live image starts at the ZanOS login window. The live account is
+.B zanos
+and its password is
+.BR zanos .
+After you install ZanOS to a disk, sign in with the account that you made in
+the installer. The live account \fBzanos\fR is not on the installed system.
+.PP
+The ZanOS Welcome page shows the first steps. Open \fBZanOS Welcome\fR in the
+menu or the App Drawer, or open the file
+\fB/usr/share/zanos/welcome.html\fR. This manual page gives more detail about
+the desktop, the installed programs and the ZanOS commands.
+.SH "DESKTOP AND APPS"
+.TP
+.B ZanOS menu and App Drawer
+The ZanOS menu is at the top left of the panel. The App Drawer is a grid of
+all installed programs. Open it from the App Drawer button in the dock or the
+grid button on the top panel. Type to search and press Escape to close it.
+.TP
+.B Dock
+The dock at the bottom of the screen holds the common programs and the
+Trashcan. The dock icons are locked. If the dock closes, it starts again.
+.TP
+.B User Accounts
+Open \fBUser Accounts\fR in the menu or the App Drawer to add, change or
+remove normal accounts. You can set a full name, a password and the role
+(Standard user or Administrator). Each change asks for the administrator
+password through \fBpkexec\fR(1). You cannot remove the account that you are
+signed in with, and the last administrator account stays an administrator.
+The login window lists the normal accounts that exist on the system.
+.TP
+.B Server Setup
+Open \fBServer\fR in the menu or the App Drawer. It turns Apache with PHP,
+MariaDB (MySQL), pure-ftpd, Sendmail, OpenSSH and BIND (DNS) on or off.
+Each switch starts or stops a real service. Server Setup also shows the
+Fail2Ban state. Fail2Ban watches the OpenSSH sign-in and bans an address for
+one hour after five failed tries in ten minutes.
+.TP
+.B System Upgrade
+Open \fBSystem Upgrade\fR on an installed system. It checks the package
+lists, shows the packages that can be upgraded, and installs them with one
+password prompt. It keeps your files and settings. It does not change the
+ZanOS version. The live system cannot run System Upgrade.
+.TP
+.B Upgrade ZanOS
+Start a newer ZanOS image (USB stick or disc). On the live desktop, open
+\fBUpgrade ZanOS\fR on the desktop or in the App Drawer. It lists each
+installed ZanOS on the computer with its disk and version. Pick one and
+press \fBUpgrade ZanOS\fR. It copies the system files, programs and kernel
+from the live image to the installed disk and updates the kernel start
+image and the GRUB menu. Your home folders, accounts and passwords, network
+settings, server data and logs stay. It saves the old \fB/etc\fR and
+\fB/boot\fR on the installed disk in
+\fB/var/backups/zanos-upgrade-\fIdate\fR before it changes the disk. If the
+installed system has the same version, it restores the system files. If it
+is newer than the image, it does not change the disk. Restart the computer
+and remove the stick when the upgrade is finished.
+.TP
+.B ZanOS Installer
+On the live system, open \fBZanOS Installer\fR on the desktop or in the App
+Drawer. It starts the Calamares installer. The installer creates your account
+with your password, sets the root password that you enter, and removes the
+live account \fBzanos\fR from the disk.
+.TP
+.B ZanOS inside Windows (Zubi)
+On Windows, unpack the ZanOS Zubi folder and run \fBInstall-ZanOS.cmd\fR.
+It copies the ZanOS ISO files to \fBC:\eZanOS\einstall\fR and adds a boot
+entry. It does not change a partition. The first ZanOS start makes
+\fBC:\eZanOS\edisks\eroot.disk\fR and copies the system into it. On UEFI
+computers Secure Boot can stay on. Turn off Windows Fast Startup and do not
+hibernate Windows. ZanOS uses a signed boot chain; enrol the MOK on the
+first start. In ZanOS, the Windows disk is at \fB/host\fR. Use
+\fBSystem Upgrade\fR for package and kernel updates; a kernel update writes
+the Zubi boot menu again. The \fBUpgrade ZanOS\fR app does not list Zubi
+installs. \fBUninstall-ZanOS.cmd\fR removes the boot entry and
+\fBC:\eZanOS\fR.
+.TP
+.B DMG Opener
+Open \fBDMG Opener\fR in the menu or the App Drawer, or double-click a
+\fB.dmg\fR file in Thunar. It reads macOS disk images (HFS, HFS+ and APFS)
+with 7-Zip. It can show the contents, extract the files, or copy the macOS
+app folders (\fB.app\fR) out of the image. It cannot run a macOS app.
+.TP
+.B Windows, FreeBSD and macOS programs
+Use the \fBWindows\fR, \fBFreeBSD\fR and \fBDarwin (macOS)\fR entries in the
+menu or the App Drawer, or the commands below. These layers run programs
+without a virtual machine. Not every program works in them.
+.TP
+.B Compilers
+ZanOS has \fBgcc\fR, \fBg++\fR, \fBmake\fR, \fBcmake\fR and
+\fBpkg-config\fR for Linux programs. The MinGW-w64 commands
+\fBx86_64-w64-mingw32-gcc\fR, \fBx86_64-w64-mingw32-g++\fR,
+\fBi686-w64-mingw32-gcc\fR and \fBi686-w64-mingw32-g++\fR build Windows
+programs. The \fBzanos-macos-gcc\fR and \fBzanos-macos-g++\fR commands build
+macOS programs with the Zig compiler in \fB/opt/zig\fR.
+.SH COMMANDS
+The ZanOS commands are in \fB/usr/local/bin\fR. Most are also in the menu or
+the App Drawer. Each command accepts \fB\-\-help\fR where noted below.
+.TP
+.B zanos\-windows [\fICOMMAND\fR [\fIARGS\fR]]
+Run a Windows command or start a Windows program with Wine. With no
+arguments, open a Windows command prompt (\fBcmd.exe\fR). A file name that
+starts with a Windows program file (\fB.exe\fR) opens that file.
+.TP
+.B zanos\-windows \-\-program [\fIPATH\fR]
+Run a Windows program file. Without \fIPATH\fR, a file dialog opens. This
+command runs both 64-bit and 32-bit Windows programs.
+.TP
+.B zanos\-windows \-\-config
+Open the Wine configuration window (\fBwinecfg\fR).
+.TP
+.B zanos\-darwin [\-\-app [\fIPATH\fR] | \-\-print\-prefix]
+Run macOS programs with Darling. With no arguments, open a shell in the
+macOS space. \fB\-\-app\fR starts a macOS app folder (\fB.app\fR) or a program
+at \fIPATH\fR; without \fIPATH\fR, a file dialog opens.
+\fB\-\-print\-prefix\fR prints the Darling prefix folder and the file system
+type of the home folder.
+.PP
+On the live system, the Darling prefix is in \fB/run/zanos/darling\fR and is
+lost at reboot. On an installed system, it is kept in
+\fB~/.darling\fR.
+.TP
+.B zanos\-freebsd [\fICOMMAND\fR [\fIARGS\fR]]
+Run a FreeBSD command with bsdulator, for example \fBzanos-freebsd uname
+\-a\fR. With no arguments, open the FreeBSD console. The base system is
+FreeBSD 14.4-RELEASE in \fB/opt/freebsd\fR.
+.TP
+.B zanos\-freebsd \-\-program [\fIPATH\fR]
+Run a FreeBSD program file. Without \fIPATH\fR, a file dialog opens.
+.TP
+.B zanos\-dmg list \fIFILE\fR
+Show the macOS apps and the other items in a \fB.dmg\fR file.
+.TP
+.B zanos\-dmg open \fIFILE\fR
+Extract the image to a cache folder and open the folder in the file
+manager.
+.TP
+.B zanos\-dmg extract \fIFILE\fR [\fIFOLDER\fR]
+Extract every file from the image. Without \fIFOLDER\fR, use the folder
+that holds the image.
+.TP
+.B zanos\-dmg extract\-app \fIFILE\fR [\fIFOLDER\fR]
+Copy the macOS app folders (\fB.app\fR) out of the image. Use
+\fB\-\-force\fR to replace an app that already exists in the folder.
+.TP
+.B zanos\-dmg gui [\fIFILE\fR]
+Open the DMG Opener window, with an optional \fB.dmg\fR file.
+.TP
+.B zanos\-macos\-gcc [\-\-arm64] \fIARGS\fR
+Build a C program for macOS with the Zig compiler in \fB/opt/zig\fR. The
+default target is an Intel (x86-64) Mac. Put \fB\-\-arm64\fR first for an
+Apple Silicon Mac. The command \fBzanos\-macos\-g++\fR does the same for C++.
+.TP
+.B zanos\-server [\-\-status]
+Open the Server Setup window. With \fB\-\-status\fR, print the state of each
+service and exit. The root helper \fBzanos\-server\-apply\fR changes the
+services; Server Setup calls it through \fBpkexec\fR(1). The log is
+\fB/var/log/zanos-server.log\fR and the saved mode is
+\fB/etc/zanos/role\fR.
+.TP
+.B zanos\-users
+Open the User Accounts window. The root helper \fBzanos\-users\-apply\fR
+adds, changes and removes accounts; User Accounts calls it through
+\fBpkexec\fR(1). The log is \fB/var/log/zanos-users.log\fR.
+.TP
+.B zanos\-upgrade
+Open the System Upgrade window. The root helper
+\fBzanos\-upgrade\-apply\fR checks and installs upgrades; the window calls
+it through \fBpkexec\fR(1). The log is \fB/var/log/zanos-upgrade.log\fR.
+.TP
+.B zanos\-image\-upgrade [\-\-upgrade \fIDEVICE\fR]
+Open the Upgrade ZanOS window. The root helper
+\fBzanos\-image\-upgrade\-apply\fR lists and upgrades installed ZanOS
+systems; the window calls it through \fBpkexec\fR(1). The window works on
+the live image only. On an installed system it shows how to start a newer
+image and opens System Upgrade for package updates.
+.TP
+.B zanos\-image\-upgrade\-apply \-\-list
+Print one line for each installed ZanOS system on the disks:
+disk device, version, name, size and state (\fBolder\fR, \fBsame\fR or
+\fBnewer\fR than the live image).
+.TP
+.B zanos\-image\-upgrade\-apply \-\-upgrade \fIDEVICE\fR
+Upgrade the installed ZanOS on \fIDEVICE\fR from the live image. It runs
+on the live system only; otherwise it exits with status 3. It does not
+change a disk that is not ZanOS or a system newer than the image. It saves
+the old settings in \fB/var/backups/zanos-upgrade-\fIdate\fR and writes a
+line to \fB/var/log/zanos-release-upgrade.log\fR on the installed disk. If
+the boot files cannot be updated, it puts the old boot menu back and exits
+with status 7.
+.TP
+.B zanos\-installer
+Start the ZanOS Installer (Calamares) through \fBpkexec\fR(1).
+.TP
+.B zanos\-drawer
+Open the ZanOS App Drawer.
+.TP
+.B zanos\-wallpaper, zanos\-plank
+Start the ZanOS wallpaper and the dock. The desktop starts these at sign-in;
+you do not usually start them yourself.
+.TP
+.B zanos\-fail2ban\-status
+Write the Fail2Ban state for Server Setup. A systemd timer runs this command
+as root every 30 seconds.
+.SH FILES
+.TP
+.I /usr/share/zanos/welcome.html
+The ZanOS Welcome page.
+.TP
+.I /usr/share/man/man1/zanos.1
+This manual page. Read it with \fBman zanos\fR.
+.TP
+.I /usr/share/backgrounds/zanos/
+The ZanOS wallpapers.
+.TP
+.I /opt/freebsd
+The FreeBSD 14.4-RELEASE base system for bsdulator.
+.TP
+.I /opt/zig
+The Zig compiler used by \fBzanos\-macos\-gcc\fR and
+\fBzanos\-macos\-g++\fR.
+.TP
+.I ~/.wine/drive_c
+The Windows drive C: for Wine. Your home folder and \fB/tmp\fR are shared
+with Windows programs.
+.TP
+.I ~/.darling
+The Darling prefix on an installed system. On the live system it is in
+\fB/run/zanos/darling\fR.
+.TP
+.I /etc/zanos/role
+The saved Server Setup mode.
+.TP
+.I /var/log/zanos-users.log, /var/log/zanos-server.log, /var/log/zanos-upgrade.log
+The logs of User Accounts, Server Setup and System Upgrade.
+.TP
+.I /var/log/zanos-release-upgrade.log, /var/backups/zanos-upgrade-*
+On an installed system, the log of Upgrade ZanOS and the old settings
+saved before each upgrade.
+.TP
+.I /etc/default/zanos-zubi, /usr/local/sbin/zanos-zubi-update-grub
+On a Zubi install, the Windows disk path and UUID and the helper that
+writes \fB/boot/grub/grub.cfg\fR. \fB/etc/kernel/postinst.d/zz-zanos-zubi\fR
+runs the helper after a kernel update.
+.SH NOTES
+The compatibility layers are not complete systems. Wine runs many Windows
+programs, but programs that need kernel drivers or anti-cheat software
+usually do not run. Darling runs macOS command line programs and some simple
+apps, but many Mac apps with a window fail. bsdulator runs many FreeBSD
+command line programs, but some fail, for example \fBhead\fR and \fBtail\fR
+(Capsicum) and \fBps\fR (kernel memory). The FreeBSD console runs each line
+as a separate FreeBSD shell command because the interactive FreeBSD shell
+does not work in that layer.
+.PP
+The ZanOS Welcome page is in the image at \fB/usr/share/zanos/welcome.html\fR.
+Press F1 in most apps for the help of that app.
+.SH "SEE ALSO"
+.BR man (1),
+.BR pkexec (1),
+.BR passwd (1),
+.BR chmod (1)
+.PP
+The project README in the ZanOS source gives the build steps and the full
+list of programs in the image.

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Set the ZanOS wallpaper at session start.
+#
+# The desktop keeps its backdrop settings under the monitor connector name
+# (for example monitorVirtual-1 or monitorHDMI-1). Changing last-image on that
+# section makes the running desktop repaint at once, so the desktop is never
+# stopped or restarted.
+#
+# The desktop can start after this script, so the settings are applied again
+# until the desktop is running and the value stays.
+W=/usr/share/backgrounds/zanos/wallpaper-light.jpg
+[ -f "$W" ] || exit 0
+
+CONNECTOR="$(xrandr --query 2>/dev/null | awk '/ connected/ {print $1; exit}')"
+BASE="/backdrop/screen0/monitor${CONNECTOR:-0}"
+
+apply() {
+  for key in "$BASE/workspace0/last-image" "$BASE/last-image" \
+             "/backdrop/screen0/monitor0/workspace0/last-image" \
+             "/backdrop/screen0/monitor0/last-image"; do
+    xfconf-query -c xfce4-desktop -p "$key" -n -t string -s "$W" 2>/dev/null
+  done
+  xfconf-query -c xfce4-desktop -p "$BASE/workspace0/image-style" -n -t int -s 5 2>/dev/null
+  xfconf-query -c xfce4-desktop -p "$BASE/image-style" -n -t int -s 5 2>/dev/null
+}
+
+# Up to 60 seconds: apply, then stop once the desktop runs with our image.
+i=0
+while [ "$i" -lt 30 ]; do
+  apply
+  sleep 2
+  current="$(xfconf-query -c xfce4-desktop -p "$BASE/last-image" 2>/dev/null)"
+  if [ "$current" = "$W" ] && pgrep -x xfdesktop >/dev/null 2>&1; then
+    exit 0
+  fi
+  i=$((i + 1))
+done
+
+exit 0

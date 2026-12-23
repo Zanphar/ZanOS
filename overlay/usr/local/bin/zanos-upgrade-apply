@@ -1,0 +1,114 @@
+#!/bin/bash
+# Root helper for ZanOS System Upgrade. The window calls this once per action
+# through pkexec, so the user enters the password one time.
+#
+#   zanos-upgrade-apply --check     read the package list and plan the upgrade
+#   zanos-upgrade-apply --upgrade   upgrade every installed package
+#
+# The helper takes only these two actions. It cannot run other commands.
+set -u
+
+LOG=/var/log/zanos-upgrade.log
+APT=/usr/bin/apt-get
+CMDLINE=/proc/cmdline
+rc=0
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "run as root: pkexec $0 --check|--upgrade" >&2
+  exit 1
+fi
+
+action=""
+for arg in "$@"; do
+  case "$arg" in
+    --check|--upgrade)
+      if [ -n "$action" ]; then
+        echo "give only one action: --check or --upgrade" >&2
+        exit 2
+      fi
+      action="$arg"
+      ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+if [ -z "$action" ]; then
+  echo "usage: pkexec $0 --check|--upgrade" >&2
+  exit 2
+fi
+
+# The stick is a live system. It has no installed disk to upgrade.
+if grep -qw 'boot=live' "$CMDLINE" 2>/dev/null; then
+  echo "This is the live system. Install ZanOS to a disk before you upgrade."
+  exit 3
+fi
+
+if [ ! -x "$APT" ]; then
+  echo "apt-get is missing; the system cannot be upgraded."
+  exit 1
+fi
+
+mkdir -p "$(dirname "$LOG")" /run/lock 2>/dev/null || true
+touch "$LOG" 2>/dev/null || true
+
+# Only one check or upgrade at a time.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/run/lock/zanos-upgrade.lock || true
+  flock -w 60 9 || { echo "another upgrade is still running" >&2; exit 1; }
+fi
+
+# Keep the log small: start again when it passes about 200 KB.
+if [ -f "$LOG" ] && [ "$(stat -c%s "$LOG" 2>/dev/null || echo 0)" -gt 200000 ]; then
+  mv -f "$LOG" "$LOG.old" 2>/dev/null || true
+fi
+
+say() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
+
+# Show the output in the window and keep a copy in the log.
+step() {
+  local code
+  "$@" 2>&1 | tee -a "$LOG"
+  code=${PIPESTATUS[0]}
+  return "$code"
+}
+
+export LC_ALL=C
+export DEBIAN_FRONTEND=noninteractive
+export APT_LISTCHANGES_FRONTEND=none
+export NEEDRESTART_MODE=a
+export NEEDRESTART_SUSPEND=1
+export UCF_FORCE_CONFFOLD=1
+
+# Keep old config files when a package asks, so the upgrade does not stop.
+APT_OPTS=(-o Acquire::Retries=3)
+DPKG_OPTS=(-o Dpkg::Options::=--force-confdef
+           -o Dpkg::Options::=--force-confold)
+
+say "$action: start"
+# Make sure a half-finished package operation cannot block apt.
+mkdir -p /var/lib/apt/lists/partial /var/cache/apt/archives/partial 2>/dev/null || true
+dpkg --configure -a >/dev/null 2>&1 || true
+apt-get -f install -y >/dev/null 2>&1 || true
+echo "Reading the package list..."
+if ! step "$APT" "${APT_OPTS[@]}" update; then
+  say "$action: package list update failed"
+  echo "Could not read the package list. Check the network connection."
+  exit 4
+fi
+
+if [ "$action" = "--check" ]; then
+  say "check: package list updated"
+  step "$APT" "${APT_OPTS[@]}" -y -s "${DPKG_OPTS[@]}" full-upgrade
+  rc=$?
+  say "check: done (code $rc)"
+  exit "$rc"
+fi
+
+echo "Upgrading all installed packages..."
+if ! step "$APT" "${APT_OPTS[@]}" "${DPKG_OPTS[@]}" -y full-upgrade; then
+  say "upgrade: failed"
+  echo "The upgrade stopped with an error. Read the lines above."
+  exit 5
+fi
+say "upgrade: done"
+echo "Upgrade finished."
+exit 0

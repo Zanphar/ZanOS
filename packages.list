@@ -1,0 +1,111 @@
+# ZanOS 1.1 packages, installed into the ZanOS live image.
+# Desktop
+xfce4
+xfce4-whiskermenu-plugin
+xfce4-taskmanager
+# Global application menu (macOS-style top bar) for the Xfce panel.
+xfce4-appmenu-plugin
+appmenu-gtk3-module
+appmenu-registrar
+# D-Bus menu libraries used by Electron and other apps to export menus.
+libdbusmenu-glib4
+libdbusmenu-gtk3-4
+lightdm
+lightdm-gtk-greeter
+# The app drawer is a Python GTK 3 window.
+python3-gi
+gir1.2-gtk-3.0
+gir1.2-gdkpixbuf-2.0
+plank
+sassc
+git
+thunar-archive-plugin
+catfish
+recoll
+gnome-disk-utility
+file-roller
+polkitd
+pkexec
+sudo
+zenity
+network-manager-gnome
+fonts-inter
+fonts-noto-color-emoji
+plymouth
+plymouth-themes
+# Rebuilds the start image when the kernel changes.
+initramfs-tools
+# Live boot support: mounts the squashfs at boot (needed for live desktop and the installer).
+live-boot
+# Native apps
+firefox-esr
+thunderbird
+vlc
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+evince
+rhythmbox
+krita
+obs-studio
+# Compilers: build programs for Linux, Windows and macOS
+build-essential
+cmake
+pkg-config
+gcc-mingw-w64-x86-64
+g++-mingw-w64-x86-64
+gcc-mingw-w64-i686
+g++-mingw-w64-i686
+# Server stack (real packages, real sockets)
+apache2
+libapache2-mod-php
+php
+php-mysql
+mariadb-server
+mariadb-client
+pure-ftpd
+sendmail-bin
+sendmail-cf
+openssh-server
+bind9
+bind9utils
+ufw
+# Security: Fail2Ban reads the journal, so it needs python3-systemd too.
+fail2ban
+python3-systemd
+# Windows support layer (Wine, 64-bit and 32-bit)
+wine
+wine64
+wine32:i386
+wine-binfmt
+fonts-wine
+winetricks
+cabextract
+# Steam and 32-bit graphics drivers
+steam-installer
+mesa-vulkan-drivers
+libglx-mesa0:i386
+mesa-vulkan-drivers:i386
+libgl1-mesa-dri:i386
+# Android support (Waydroid, container-based; needs the trixie-backports source)
+waydroid/trixie-backports
+cage
+lxc
+# CPU microcode for AMD and Intel processors
+amd64-microcode
+intel-microcode
+# Firmware for AMD and Intel graphics and devices
+firmware-linux
+firmware-linux-nonfree
+# Fonts and helpers
+curl
+wget
+nano
+vim-tiny
+htop
+rsync
+unzip
+# Text-mode file manager, web browser and network tools
+mc
+lynx
+net-tools

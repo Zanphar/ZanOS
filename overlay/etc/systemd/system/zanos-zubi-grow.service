@@ -1,0 +1,12 @@
+[Unit]
+Description=Grow ZanOS Zubi root disk if resized from Windows
+After=local-fs.target
+ConditionPathExists=/host/ZanOS/resize.pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zanos-zubi-grow
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+1 RT_MANIFEST "manifest.xml"
+
+#ifdef INSTALL_ICON
+1 ICON "install.ico"
+#endif
+#ifdef UNINSTALL_ICON
+1 ICON "uninstall.ico"
+#endif

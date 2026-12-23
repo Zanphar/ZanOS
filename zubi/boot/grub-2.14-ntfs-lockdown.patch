@@ -1,0 +1,22 @@
+--- a/grub-core/fs/ntfs.c
++++ b/grub-core/fs/ntfs.c
+@@ -1656,16 +1656,12 @@
+ 
+ GRUB_MOD_INIT (ntfs)
+ {
+-  if (!grub_is_lockdown ())
+-    {
+-      grub_ntfs_fs.mod = mod;
+-      grub_fs_register (&grub_ntfs_fs);
+-    }
++  grub_ntfs_fs.mod = mod;
++  grub_fs_register (&grub_ntfs_fs);
+   my_mod = mod;
+ }
+ 
+ GRUB_MOD_FINI (ntfs)
+ {
+-  if (!grub_is_lockdown ())
+-    grub_fs_unregister (&grub_ntfs_fs);
++  grub_fs_unregister (&grub_ntfs_fs);
+ }

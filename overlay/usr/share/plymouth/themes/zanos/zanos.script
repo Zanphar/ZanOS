@@ -1,0 +1,25 @@
+# ZanOS boot screen.
+# The picture is made for a large screen. Fit it to the screen of this
+# machine and put it in the middle. Without this, a small screen shows only
+# the dark top left corner of the picture, which looks like a black screen.
+picture = Image("background.png");
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+picture_width = picture.GetWidth();
+picture_height = picture.GetHeight();
+
+scale_x = 1.0 * screen_width / picture_width;
+scale_y = 1.0 * screen_height / picture_height;
+if (scale_x < scale_y) {
+  scale = scale_x;
+} else {
+  scale = scale_y;
+}
+
+draw_width = picture_width * scale;
+draw_height = picture_height * scale;
+
+background = Sprite(picture.Scale(draw_width, draw_height));
+background.SetX((screen_width - draw_width) / 2);
+background.SetY((screen_height - draw_height) / 2);
+background.SetZ(-100);

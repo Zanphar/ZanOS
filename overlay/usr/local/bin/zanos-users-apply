@@ -1,0 +1,317 @@
+#!/bin/bash
+# Root helper for ZanOS User Accounts. The window calls this once per change
+# through pkexec, so the user enters the password one time.
+#
+#   zanos-users-apply --add --user NAME --full-name NAME --admin 0|1 --password-file FILE
+#   zanos-users-apply --edit --user NAME --full-name NAME --admin 0|1 [--password-file FILE]
+#   zanos-users-apply --remove --user NAME --delete-home 0|1
+#
+# The helper changes only normal accounts (UID 1000 to 59999). It never
+# changes system accounts. Passwords come from a private file, not the
+# command line, and the file is deleted as soon as it is read.
+set -u
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+LOG=/var/log/zanos-users.log
+action=""
+user=""
+full=""
+full_set=0
+admin=""
+delete_home=""
+pass_file=""
+pass=""
+changing_password=0
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "run as root: pkexec $0 --add|--edit|--remove ..." >&2
+  exit 1
+fi
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --add|--edit|--remove)
+      if [ -n "$action" ]; then
+        echo "give only one action: --add, --edit or --remove" >&2
+        exit 2
+      fi
+      action="${1#--}"
+      shift
+      ;;
+    --user|--full-name|--admin|--delete-home|--password-file)
+      if [ "$#" -lt 2 ]; then
+        echo "missing value after $1" >&2
+        exit 2
+      fi
+      case "$1" in
+        --user) user="$2" ;;
+        --full-name) full="$2"; full_set=1 ;;
+        --admin) admin="$2" ;;
+        --delete-home) delete_home="$2" ;;
+        --password-file) pass_file="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+[ -n "$action" ] || { echo "usage: pkexec $0 --add|--edit|--remove ..." >&2; exit 2; }
+[ -n "$user" ] || { echo "missing --user" >&2; exit 2; }
+case "$admin" in ""|0|1) ;; *) echo "--admin must be 0 or 1" >&2; exit 2 ;; esac
+case "$delete_home" in ""|0|1) ;; *) echo "--delete-home must be 0 or 1" >&2; exit 2 ;; esac
+
+# The account name rules are the same as useradd on Debian.
+if ! [[ "$user" =~ ^[a-z][a-z0-9_-]{0,31}$ ]]; then
+  echo "ERROR: Usernames must start with a lowercase letter and use only lowercase letters, numbers, dashes and underscores." >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$LOG")" /run/lock 2>/dev/null || true
+touch "$LOG" 2>/dev/null || true
+
+# Only one change at a time, so two quick clicks cannot race each other.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/run/lock/zanos-users.lock || true
+  flock -w 60 9 || { echo "ERROR: Another account change is still running." >&2; exit 1; }
+fi
+
+# Keep the log small: start again when it passes about 200 KB.
+if [ -f "$LOG" ] && [ "$(stat -c%s "$LOG" 2>/dev/null || echo 0)" -gt 200000 ]; then
+  mv -f "$LOG" "$LOG.old" 2>/dev/null || true
+fi
+
+say() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
+
+fail() {
+  say "failed: $*"
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+# Who asked for the change? pkexec sets PKEXEC_UID to the caller.
+actor="root"
+actor_uid="${PKEXEC_UID:-}"
+case "$actor_uid" in
+  ''|*[!0-9]*) actor_uid="" ;;
+esac
+if [ -n "$actor_uid" ]; then
+  actor="$(getent passwd "$actor_uid" | cut -d: -f1)"
+  actor="${actor:-uid$actor_uid}"
+fi
+
+target_uid=""
+
+load_target() {
+  if ! target_uid="$(id -u "$user" 2>/dev/null)"; then
+    fail "Account '$user' does not exist."
+  fi
+  case "$target_uid" in
+    ''|*[!0-9]*) fail "Account '$user' does not exist." ;;
+  esac
+  if [ "$target_uid" -lt 1000 ] || [ "$target_uid" -ge 60000 ]; then
+    fail "User Accounts changes normal accounts only. '$user' is a system account."
+  fi
+}
+
+is_admin() {
+  id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -qx sudo
+}
+
+admin_count() {
+  local name uid n=0
+  local list
+  list="$(getent passwd | cut -d: -f1,3)"
+  while IFS=: read -r name uid; do
+    [ -n "$name" ] || continue
+    case "$uid" in ''|*[!0-9]*) continue ;; esac
+    if [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && is_admin "$name"; then
+      n=$((n + 1))
+    fi
+  done <<< "$list"
+  echo "$n"
+}
+
+check_full_name() {
+  local s="$1"
+  if [ "${#s}" -gt 128 ]; then
+    fail "The full name is too long. Use 128 characters or fewer."
+  fi
+  if [[ "$s" =~ [[:cntrl:]:,] ]]; then
+    fail "The full name cannot contain colons, commas or control characters."
+  fi
+}
+
+# Read the password from a private file owned by the caller, then delete it.
+read_password() {
+  local perm owner
+  if [ -z "$pass_file" ]; then
+    fail "A password is required."
+  fi
+  if [ ! -f "$pass_file" ] || [ -L "$pass_file" ]; then
+    fail "The password file is not valid."
+  fi
+  owner="$(stat -c '%u' "$pass_file" 2>/dev/null || echo '')"
+  if [ -n "$actor_uid" ]; then
+    if [ "$owner" != "$actor_uid" ]; then
+      fail "The password file does not belong to you."
+    fi
+  elif [ "$owner" != "0" ]; then
+    fail "The password file does not belong to the caller."
+  fi
+  perm="$(stat -c '%a' "$pass_file" 2>/dev/null || echo '')"
+  case "$perm" in
+    600|400) ;;
+    *) fail "The password file must be private (mode 600)." ;;
+  esac
+  IFS= read -r pass < "$pass_file" || true
+  rm -f "$pass_file" 2>/dev/null || true
+  pass_file=""
+  if [ -z "$pass" ]; then
+    fail "The password cannot be empty."
+  fi
+  if [ "${#pass}" -gt 1024 ]; then
+    fail "The password is too long. Use 1024 characters or fewer."
+  fi
+}
+
+add_account() {
+  local out groups="" g
+  if [ -n "$pass_file" ]; then
+    changing_password=1
+    read_password
+  fi
+  if [ -z "$pass" ]; then
+    fail "A password is required."
+  fi
+  if [ "$full_set" = "0" ] || [ -z "$full" ]; then
+    full="$user"
+  fi
+  check_full_name "$full"
+  if getent passwd "$user" >/dev/null 2>&1; then
+    fail "An account named '$user' already exists."
+  fi
+  if getent group "$user" >/dev/null 2>&1; then
+    fail "A group named '$user' already exists. Choose a different username."
+  fi
+
+  if ! out="$(useradd -m -s /bin/bash -U "$user" 2>&1)"; then
+    fail "Could not create the account. $out"
+  fi
+  groups=""
+  for g in audio video plugdev netdev cdrom lpadmin scanner bluetooth floppy dip; do
+    if getent group "$g" >/dev/null 2>&1; then
+      groups="${groups:+$groups,}$g"
+    fi
+  done
+  if [ "$admin" = "1" ] && getent group sudo >/dev/null 2>&1; then
+    groups="${groups:+$groups,}sudo"
+  fi
+  if [ -n "$groups" ]; then
+    if ! out="$(usermod -aG "$groups" "$user" 2>&1)"; then
+      userdel -r "$user" >/dev/null 2>&1 || true
+      fail "Could not set the account groups. $out"
+    fi
+  fi
+  if ! out="$(usermod --comment "$full" "$user" 2>&1)"; then
+    userdel -r "$user" >/dev/null 2>&1 || true
+    fail "Could not set the full name. $out"
+  fi
+  if ! out="$(printf '%s:%s\n' "$user" "$pass" | chpasswd 2>&1)"; then
+    userdel -r "$user" >/dev/null 2>&1 || true
+    fail "Could not set the password. $out"
+  fi
+  pass=""
+  say "add: actor=$actor target=$user admin=$admin"
+  echo "Account '$user' was created."
+}
+
+edit_account() {
+  local out count
+  if [ -n "$pass_file" ]; then
+    changing_password=1
+    read_password
+  fi
+  load_target
+  if [ "$full_set" = "1" ]; then
+    if [ -z "$full" ]; then
+      full="$user"
+    fi
+    check_full_name "$full"
+  fi
+  if [ -z "$admin" ]; then
+    if is_admin "$user"; then admin=1; else admin=0; fi
+  fi
+  if [ "$admin" = "0" ] && is_admin "$user"; then
+    count="$(admin_count)"
+    if [ "$count" -le 1 ]; then
+      fail "This is the last administrator account. Make another account an administrator first."
+    fi
+  fi
+
+  if [ "$full_set" = "1" ]; then
+    if ! out="$(usermod --comment "$full" "$user" 2>&1)"; then
+      fail "Could not change the full name. $out"
+    fi
+  fi
+  if [ "$admin" = "1" ] && ! is_admin "$user"; then
+    if ! out="$(usermod -aG sudo "$user" 2>&1)"; then
+      fail "Could not make the account an administrator. $out"
+    fi
+  fi
+  if [ "$admin" = "0" ] && is_admin "$user"; then
+    if ! out="$(gpasswd -d "$user" sudo 2>&1)"; then
+      fail "Could not remove the administrator role. $out"
+    fi
+  fi
+  if [ -n "$pass" ]; then
+    if ! out="$(printf '%s:%s\n' "$user" "$pass" | chpasswd 2>&1)"; then
+      pass=""
+      fail "Could not set the password. $out"
+    fi
+    pass=""
+  fi
+  say "edit: actor=$actor target=$user admin=$admin password=$changing_password"
+  echo "Account '$user' was changed."
+}
+
+remove_account() {
+  local out count
+  load_target
+  if [ -n "$actor_uid" ] && [ "$target_uid" = "$actor_uid" ]; then
+    fail "You cannot remove the account you are signed in with."
+  fi
+  if is_admin "$user"; then
+    count="$(admin_count)"
+    if [ "$count" -le 1 ]; then
+      fail "This is the last administrator account. Make another account an administrator first."
+    fi
+  fi
+  command -v loginctl >/dev/null 2>&1 && loginctl terminate-user "$user" >/dev/null 2>&1 || true
+  if [ "$delete_home" = "1" ]; then
+    if ! out="$(userdel -r "$user" 2>&1)"; then
+      fail "Could not remove the account. $out"
+    fi
+  else
+    if ! out="$(userdel "$user" 2>&1)"; then
+      fail "Could not remove the account. $out"
+    fi
+  fi
+  say "remove: actor=$actor target=$user delete_home=${delete_home:-0}"
+  echo "Account '$user' was removed."
+}
+
+case "$action" in
+  add)
+    [ -n "$admin" ] || admin=0
+    add_account
+    ;;
+  edit)
+    edit_account
+    ;;
+  remove)
+    [ -n "$delete_home" ] || delete_home="1"
+    remove_account
+    ;;
+esac
+exit 0

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download ZanOS 1.1 Northern Lights</title>
+<meta name="description" content="Download the ZanOS 1.1 Northern Lights image: size, SHA-256 hash, write instructions and what the system can do.">
+<meta name="theme-color" content="#06060d">
+<link rel="icon" href="img/logo.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="aurora" aria-hidden="true"><div class="veil"></div></div>
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="index.html">
+      <img src="img/logo.png" alt="" width="30" height="30">
+      ZanOS <span class="ver">1.1 Northern Lights</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="index.html">Overview</a>
+      <a href="index.html#features">Features</a>
+      <a href="index.html#gallery">Screenshots</a>
+      <a href="docs.html">Guide</a>
+      <a class="nav-cta" href="download.html" aria-current="page">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <p class="eyebrow"><span class="dot"></span>Download</p>
+      <h1>Get ZanOS 1.1 Northern Lights</h1>
+      <p class="lead">This image boots directly to the ZanOS login screen followed by the Xfce desktop. It supports both legacy BIOS and UEFI systems, includes the ZanOS Installer for disk installation, and carries Wine for Windows programs, Darling for macOS programs, bsdulator for FreeBSD programs and compilers for three systems.</p>
+    </div>
+  </section>
+
+  <section class="section--tight">
+    <div class="wrap" style="display:grid;gap:24px">
+
+      <article class="iso-card iso-card--main" id="workstation">
+        <header>
+          <div>
+            <h2>Workstation &amp; Server Edition</h2>
+            <p class="desc" style="margin-top:8px">Our flagship edition for daily use and standard installs. Boot straight into the desktop via the login screen, use Steam, VSCodium, Krita, OBS Studio and Freebuff, run Windows programs with Wine, convert the computer into a server, or run macOS and FreeBSD command line programs.</p>
+          </div>
+        </header>
+
+        <div class="iso-meta">
+          <div><span>File</span><b>ZanOS-1.1-amd64-workstation-server.iso</b></div>
+          <div><span>Size</span><b>5.88 GiB &middot; 6,310,821,888 bytes</b></div>
+          <div><span>Sign-in</span><b>zanos / zanos</b></div>
+        </div>
+
+        <div class="hash-block">
+          <span style="font-size:12px;color:var(--dim)">SHA-256</span>
+          <div class="hash-row">
+            <code>e1ac83fb0e0772548a20b838e851ead39bba9c660346bc542066c07936aa8829</code>
+            <button class="copy" type="button" data-copy="e1ac83fb0e0772548a20b838e851ead39bba9c660346bc542066c07936aa8829">Copy</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn--primary" href="downloads/ZanOS-1.1-amd64-workstation-server.iso" download>
+            Download image
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </a>
+          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-1.1-amd64-workstation-server.iso.sha256" download>Hash file</a>
+        </div>
+      </article>
+
+      <article class="iso-card" id="zubi">
+        <header>
+          <div>
+            <h2>Install inside Windows (Zubi)</h2>
+            <p class="desc" style="margin-top:8px">Put ZanOS in one file on the Windows NTFS disk, like Zubi. It does not change a partition. You need Windows 10 or 11, the ZanOS ISO above, 20 GB or more free on the Windows drive (the default disk is 24 GB), Fast Startup off. Secure Boot can stay on on UEFI computers: ZanOS uses a signed boot chain (the Debian shim <b>shimx64.efi</b>, signed by Microsoft; Debian MokManager <b>mmx64.efi</b>; the MOK-signed <b>grubx64.efi</b> with SBAT metadata; the MOK-signed ZanOS kernel; and <b>MOK.cer</b>). On UEFI Secure Boot systems the installer stages the MOK automatically by writing the <b>MokNew</b> and <b>MokAuth</b> EFI variables; on the first start MokManager starts by itself and still asks for confirmation and the password <b>1</b> (press Enter at "Shim UEFI key management", choose <b>Enroll MOK</b>, <b>Continue</b>, <b>Yes</b>, enter <b>1</b> and choose <b>Reboot</b>). The installer <b>Install-ZanOS.exe</b> and the uninstaller <b>Uninstall-ZanOS.exe</b> are self-contained C++ programs; they also ship on the ZanOS ISO in the folder <b>zubi</b>, so you can run them from the ISO. The ZIP holds the two programs, the boot files (<b>shimx64.efi</b>, <b>mmx64.efi</b>, <b>grubx64.efi</b>, <b>MOK.cer</b>, <b>wubildr</b>, <b>wubildr.mbr</b> and others), <b>README.txt</b> with the steps and common problems, and <b>iso.sha256</b> (the ISO hash the installer checks; optional). If BitLocker protection is on for the Windows drive, the installer turns it off for 2 restarts before the boot entry change; Windows turns it on again by itself. The Zubi GRUB menu sets <b>tpm_fail_fatal=0</b> so a GRUB TPM error does not stop the start, and the installer writes logs and diagnostics to <b>C:\ProgramData\ZanOS</b>.</p>
+          </div>
+          <img src="img/zubi.png" alt="The Zubi installer window" width="320" loading="lazy" style="border-radius:12px;border:1px solid var(--line);flex:none">
+        </header>
+
+        <div class="iso-meta">
+          <div><span>File</span><b>ZanOS-Zubi.zip</b></div>
+          <div><span>Size</span><b>2.8 MB</b></div>
+          <div><span>Needs</span><b>Windows 10 or 11, ZanOS ISO</b></div>
+        </div>
+
+        <div class="hash-block">
+          <span style="font-size:12px;color:var(--dim)">SHA-256</span>
+          <div class="hash-row">
+            <code>5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17</code>
+            <button class="copy" type="button" data-copy="5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17">Copy</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn--primary" href="downloads/ZanOS-Zubi.zip" download>
+            Download Zubi package
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </a>
+          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-Zubi.zip.sha256" download>Hash file</a>
+        </div>
+      </article>
+
+      <article class="iso-card" id="zanbar">
+        <header>
+          <div>
+            <h2>ZanBar (top bar for Xfce)</h2>
+            <p class="desc" style="margin-top:8px">The ZanOS top panel on its own, for people who enjoy it. It gives an Xfce desktop a macOS-style top bar: the ZanOS menu button, an App Drawer button, the focused program's menus, the open windows, the system tray and the clock. It also includes the App Drawer, a full-screen grid of every installed program with search. The package holds the panel layout, the App Drawer program, the global-menu setup and install steps. Needs Xfce and the listed packages; see README.txt inside. It does not replace your whole desktop.</p>
+          </div>
+          <img src="img/desktop.jpg" alt="The ZanOS top bar" width="320" loading="lazy" style="border-radius:12px;border:1px solid var(--line);flex:none">
+        </header>
+
+        <div class="iso-meta">
+          <div><span>File</span><b>ZanBar.zip</b></div>
+          <div><span>Size</span><b>8 KB</b></div>
+          <div><span>Needs</span><b>Xfce desktop</b></div>
+        </div>
+
+        <div class="hash-block">
+          <span style="font-size:12px;color:var(--dim)">SHA-256</span>
+          <div class="hash-row">
+            <code>798cf17b04f2a7ec223eb4b4bb9c0c458cebbc4ee90e1974ad450e02f553553c</code>
+            <button class="copy" type="button" data-copy="798cf17b04f2a7ec223eb4b4bb9c0c458cebbc4ee90e1974ad450e02f553553c">Copy</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn--primary" href="downloads/ZanBar.zip" download>
+            Download ZanBar
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </a>
+          <a class="btn btn--ghost btn--small" href="downloads/ZanBar.zip.sha256" download>Hash file</a>
+        </div>
+      </article>
+
+      <article class="iso-card" id="source">
+        <header>
+          <div>
+            <h2>Source code</h2>
+            <p class="desc" style="margin-top:8px">The complete ZanOS source: build scripts, package list, overlay files, patches, assets, checks and the web site, plus the source code of the software in the image (the Debian source packages for every installed package, and the extra layers: Darling, bsdulator, FreeBSD base, Zig, Freebuff, VSCodium, VS Code and the WhiteSur themes). The archive is about 9.6 GiB. To build the image again, unpack it and run <b>build.sh all</b> as root in WSL2 Ubuntu or on Linux. To make this archive again, run <b>distro.sh</b> (Linux, WSL or Git Bash) or <b>distro.bat</b> (Windows) in the project folder; the script downloads any missing software sources from <b>tools/os-sources.tsv</b> first.</p>
+          </div>
+        </header>
+
+        <div class="iso-meta">
+          <div><span>File</span><b>ZanOS-1.1-source.tar.gz</b></div>
+          <div><span>Includes</span><b>Build scripts, overlay, patches, assets, tools, web site, software sources</b></div>
+          <div><span>Size</span><b>about 9.6 GiB</b></div>
+          <div><span>Needs</span><b>Linux or WSL2 Ubuntu to build</b></div>
+        </div>
+
+        <div class="hash-block">
+          <span style="font-size:12px;color:var(--dim)">SHA-256</span>
+          <div class="hash-row">
+            <code id="source-hash">cdca8ce6b6efd8262a5019cc9b783665da20dba3efdb7302b7dcea72533a80c9</code>
+            <button class="copy" type="button" data-copy="cdca8ce6b6efd8262a5019cc9b783665da20dba3efdb7302b7dcea72533a80c9" id="source-hash-copy">Copy</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn--primary" href="downloads/ZanOS-1.1-source.tar.gz" download>
+            Download source
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+          </a>
+          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-1.1-source.tar.gz.sha256" download>Hash file</a>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <section class="section" id="uses" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><span class="dot"></span>What it is for</p>
+        <h2>One image, many jobs</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card reveal"><h3>Daily desktop</h3><p>Web, mail, office files, music, video, Krita painting, OBS Studio recording and VSCodium or Freebuff coding.</p></div>
+        <div class="card reveal"><h3>Server</h3><p>Server Setup turns on Apache with PHP, MariaDB, pure-ftpd, Sendmail, BIND and OpenSSH in one press. Fail2Ban guards SSH.</p></div>
+        <div class="card reveal"><h3>Windows and legacy apps</h3><p>Wine 10.0 runs 64-bit and 32-bit Windows programs. DMG Opener reads macOS disk images, and bsdulator runs FreeBSD command line tools.</p></div>
+        <div class="card reveal"><h3>Gaming</h3><p>The Steam installer and 64-bit and 32-bit Mesa Vulkan and GL drivers are included. Install the image to a disk for games.</p></div>
+        <div class="card reveal"><h3>Development</h3><p>gcc, g++, make, cmake and pkg-config for Linux, MinGW-w64 for Windows and zanos-macos-gcc for macOS, with Python 3 and Git.</p></div>
+        <div class="card reveal"><h3>Live USB</h3><p>Use the desktop from a USB stick without changing a disk, or install it to the disk with ZanOS Installer.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="verify">
+    <div class="wrap">
+      <div class="grid-2" style="align-items:start;gap:48px">
+        <div class="reveal">
+          <p class="eyebrow"><span class="dot"></span>Check your download</p>
+          <h2 style="margin:14px 0 16px">One command, then compare</h2>
+          <p class="lead">A long download over the internet can fail quietly. Run the check before you write the stick.</p>
+          <pre class="code"><span class="c"># run this inside the folder that holds the images</span>
+sha256sum -c ZanOS-1.1-amd64-workstation-server.iso.sha256</pre>
+          <p class="lead" style="margin-top:8px">A good file prints <b style="color:var(--text)">OK</b>. A bad one prints <b style="color:var(--text)">FAILED</b>; download it again.</p>
+          <p class="lead" style="margin-top:8px">For the source archive, run <code style="font-family:var(--mono)">sha256sum -c ZanOS-1.1-source.tar.gz.sha256</code> in the same folder. For the Zubi package, run <code style="font-family:var(--mono)">sha256sum -c ZanOS-Zubi.zip.sha256</code>.</p>
+          <p class="lead" style="margin-top:18px">On Windows, open PowerShell in the same folder and run:</p>
+          <pre class="code">Get-FileHash .\ZanOS-1.1-amd64-workstation-server.iso -Algorithm SHA256</pre>
+          <p class="lead" style="margin-top:8px">Compare the printed hash with the one on this page, letter by letter.</p>
+        </div>
+
+        <div class="reveal">
+          <p class="eyebrow"><span class="dot"></span>Write a USB stick</p>
+          <h2 style="margin:14px 0 16px">Careful: the stick is erased</h2>
+          <p class="lead">Use a stick of 8 GB or more. The write replaces everything on it.</p>
+          <pre class="code"><span class="c"># Linux. Find the stick first: lsblk</span>
+sudo dd if=ZanOS-1.1-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
+sync</pre>
+          <p class="lead" style="margin-top:10px">On Windows and macOS you can use balenaEtcher, or Rufus on Windows in DD mode. Pick the stick, not a disk with your files.</p>
+          <div class="callout" style="margin-top:20px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><path d="M12 17.2h.01"/></svg>
+            <p>Check the device name two times. <code style="font-family:var(--mono)">dd</code> does not ask before it writes.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><span class="dot"></span>Before you start</p>
+        <h2>What the machine needs</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card reveal"><h3>64-bit PC</h3><p>An x86-64 processor that can boot from USB. The image starts on BIOS and on UEFI machines.</p></div>
+        <div class="card reveal"><h3>Memory</h3><p>The test machine ran with 4 GB of memory. The live system runs from the stick, so a disk is only needed for an install.</p></div>
+        <div class="card reveal"><h3>USB stick</h3><p>8 GB or more. The image is 5.88 GiB, and the write needs the whole stick.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="band reveal">
+        <div>
+          <h2>The image is on the stick. Now what?</h2>
+          <p>The guide shows the boot menu, the password step, the installer and the extras.</p>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <a class="btn btn--primary" href="docs.html">Open the guide</a>
+          <a class="btn btn--ghost" href="index.html#gallery">See screenshots</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html">
+          <img src="img/logo.png" alt="" width="30" height="30"> ZanOS
+        </a>
+        <p>64-bit (x86_64) live system and installation image with a complete desktop environment.</p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <ul>
+          <li><a href="index.html#features">Features</a></li>
+          <li><a href="index.html#gallery">Screenshots</a></li>
+          <li><a href="download.html">Download</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Learn</h4>
+        <ul>
+          <li><a href="docs.html#start">Quick start</a></li>
+          <li><a href="docs.html#install">Install</a></li>
+          <li><a href="docs.html#windows">Windows programs</a></li>
+          <li><a href="docs.html#darwin">macOS programs</a></li>
+          <li><a href="docs.html#server">Server setup</a></li>
+          <li><a href="docs.html#build">Build from source</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Images</h4>
+        <ul>
+          <li><a href="download.html#workstation">Workstation &amp; Server Edition</a></li>
+          <li><a href="download.html#zubi">Install inside Windows (Zubi)</a></li>
+          <li><a href="download.html#source">Source code</a></li>
+          <li><a href="download.html#verify">Verify a download</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>ZanOS 1.1 Northern Lights. Version 1.1.</span>
+      <span>Copyright &copy; 2026-2027 Charles McDonald. All rights reserved.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

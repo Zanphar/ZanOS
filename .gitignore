@@ -1,0 +1,17 @@
+# Build artifacts and downloaded sources (too large for git)
+os-sources/
+dist/
+work/
+*.iso
+*.tar.gz
+*.part
+*.pyc
+__pycache__/
+.freebuff/
+.cloud-attachments/
+
+# Keep the small download artifacts in site/downloads
+!site/downloads/ZanBar.zip
+!site/downloads/ZanBar.zip.sha256
+!site/downloads/ZanOS-Zubi.zip
+!site/downloads/ZanOS-Zubi.zip.sha256

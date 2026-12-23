@@ -1,0 +1,13 @@
+[Unit]
+Description=ZanOS Zubi root remount for shutdown
+DefaultDependencies=no
+Before=shutdown.target reboot.target halt.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/local/sbin/zanos-zubi-shutdown
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

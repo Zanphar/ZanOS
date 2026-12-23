@@ -1,0 +1,111 @@
+#!/bin/bash
+# Root helper for ZanOS Server Setup. The window calls this once per change
+# through pkexec, so the user enters the password one time.
+#
+#   zanos-server-apply --on apache2,mariadb --off sendmail
+#
+# Every unit must be in the list below. A name that is not in the list is
+# ignored, so a call cannot start or stop some other service.
+set -u
+
+UNITS="apache2 mariadb sendmail pure-ftpd ssh named"
+LOG=/var/log/zanos-server.log
+ROLE=/etc/zanos/role
+rc=0
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "run as root: pkexec $0 [--on units] [--off units]" >&2
+  exit 1
+fi
+
+on=""
+off=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --on|--off)
+      if [ "$#" -lt 2 ]; then
+        echo "missing value after $1" >&2
+        exit 2
+      fi
+      if [ "$1" = "--on" ]; then on="$2"; else off="$2"; fi
+      shift 2
+      ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+mkdir -p "$(dirname "$LOG")" "$(dirname "$ROLE")" /run/lock 2>/dev/null || true
+touch "$LOG" 2>/dev/null || true
+
+# Only one change at a time, so two quick clicks cannot race each other.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/run/lock/zanos-server.lock || true
+  flock -w 60 9 || { echo "another change is still running" >&2; exit 1; }
+fi
+
+# Keep the log small: start again when it passes about 200 KB.
+if [ -f "$LOG" ] && [ "$(stat -c%s "$LOG" 2>/dev/null || echo 0)" -gt 200000 ]; then
+  mv -f "$LOG" "$LOG.old" 2>/dev/null || true
+fi
+
+say() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
+
+known() {
+  case " $UNITS " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+start_unit() {
+  local unit="$1"
+  if ! known "$unit"; then say "ignored unknown unit: $unit"; rc=1; return; fi
+  # Enable and start in two steps. For a SysV service such as pure-ftpd,
+  # "systemctl enable --now" only makes the boot links and does not start it.
+  if LC_ALL=C systemctl enable "$unit" >> "$LOG" 2>&1 &&
+     LC_ALL=C systemctl start "$unit" >> "$LOG" 2>&1; then
+    say "on: $unit"
+  else
+    say "failed to turn on: $unit"
+    rc=1
+  fi
+}
+
+stop_unit() {
+  local unit="$1"
+  if ! known "$unit"; then say "ignored unknown unit: $unit"; rc=1; return; fi
+  # Stop and disable in two steps. For a SysV service, "disable --now"
+  # removes the boot links but leaves the service running.
+  if LC_ALL=C systemctl disable "$unit" >> "$LOG" 2>&1 &&
+     LC_ALL=C systemctl stop "$unit" >> "$LOG" 2>&1; then
+    say "off: $unit"
+  else
+    say "failed to turn off: $unit"
+    rc=1
+  fi
+}
+
+for unit in ${on//,/ }; do start_unit "$unit"; done
+for unit in ${off//,/ }; do stop_unit "$unit"; done
+
+# Save the mode that the services now show. All on is a server, all off is a
+# client, anything else is a mix. This is the text the window shows next time.
+count=0
+for unit in $UNITS; do
+  case "$(LC_ALL=C systemctl is-enabled "$unit" 2>/dev/null)" in
+    enabled|enabled-runtime) count=$((count + 1)) ;;
+  esac
+done
+total=$(printf '%s\n' $UNITS | wc -l)
+if [ "$count" -eq "$total" ]; then
+  mode=server
+elif [ "$count" -eq 0 ]; then
+  mode=client
+else
+  mode=custom
+fi
+printf '%s\n' "$mode" > "$ROLE"
+chmod 644 "$ROLE"
+say "mode: $mode ($count of $total services start at boot)"
+
+exit "$rc"

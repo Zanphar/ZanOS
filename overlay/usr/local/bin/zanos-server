@@ -1,0 +1,803 @@
+#!/usr/bin/python3
+# ZanOS Server Setup - switch this computer between a client and a server.
+#
+# The window runs as the normal user. Every change to a service goes through
+# one call to zanos-server-apply, and that helper runs as root through pkexec.
+# So the user sees one password prompt for the whole change, not one per
+# service.
+#
+#   zanos-server            open the window
+#   zanos-server --status   print the state of each service, then exit
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+# unit, short name, ports, what it does
+SERVICES = [
+    ("apache2", "Apache web server", "80, 443",
+     "Serves web pages, with PHP."),
+    ("mariadb", "MySQL / MariaDB database", "3306",
+     "Holds the databases for web pages and programs."),
+    ("sendmail", "Sendmail mail server", "25",
+     "Sends and receives mail for this computer."),
+    ("pure-ftpd", "FTP file transfer", "21",
+     "Lets other machines copy files to this one."),
+    ("ssh", "OpenSSH remote login", "22",
+     "Lets you open a shell from another machine."),
+    ("named", "BIND name server", "53",
+     "Answers name lookups for a network."),
+]
+
+APPLY = "/usr/local/bin/zanos-server-apply"
+ROLE_FILE = "/etc/zanos/role"
+# A root timer writes this file, because fail2ban-client needs root.
+FAIL2BAN_STATE = "/run/zanos/fail2ban"
+THEME_FILE = os.path.join(GLib.get_user_config_dir(), "zanos",
+                          "server-setup.conf")
+THEME_MODES = ("system", "light", "dark")
+# Themes to try, best first. The desktop theme comes first when it is there.
+THEME_NAMES = {
+    "dark": ("WhiteSur-Dark-blue", "WhiteSur-Dark", "Adwaita"),
+    "light": ("WhiteSur-Light-blue", "WhiteSur-Light", "Adwaita"),
+}
+THEME_DIRS = (os.path.join(GLib.get_home_dir(), ".themes"),
+              "/usr/share/themes")
+
+# The colours come from the active GTK theme, so the window fits both the
+# dark and the light desktop. Only the purple accent has a fixed value.
+CSS = b"""
+@define-color zsrv_accent #7b52d3;
+@define-color zsrv_ok #2f9e6e;
+@define-color zsrv_warn #d18f00;
+@define-color zsrv_err #d9534f;
+
+#zsrv {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+label.zsrv-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: @theme_fg_color;
+}
+label.zsrv-sub {
+  font-size: 13px;
+  color: alpha(@theme_fg_color, 0.62);
+}
+label.zsrv-sec {
+  font-size: 12px;
+  font-weight: 700;
+  color: alpha(@theme_fg_color, 0.55);
+}
+label.zsrv-banner-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: @theme_fg_color;
+}
+label.zsrv-banner-sub {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.68);
+}
+label.zsrv-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: @theme_fg_color;
+}
+label.zsrv-meta {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.58);
+}
+label.zsrv-state {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.68);
+}
+label.zsrv-dot-on { color: @zsrv_ok; font-size: 11px; }
+label.zsrv-dot-off { color: alpha(@theme_fg_color, 0.30); font-size: 11px; }
+label.zsrv-dot-warn { color: @zsrv_warn; font-size: 11px; }
+label.zsrv-note { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+label.zsrv-note-ok { font-size: 12px; color: @zsrv_ok; }
+label.zsrv-note-warn { font-size: 12px; color: @zsrv_warn; }
+label.zsrv-note-err { font-size: 12px; color: @zsrv_err; }
+
+box.zsrv-card {
+  background-color: alpha(@theme_fg_color, 0.045);
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 14px;
+}
+box.zsrv-row {
+  padding: 10px 14px;
+}
+separator.zsrv-sep {
+  background-color: alpha(@theme_fg_color, 0.08);
+  min-height: 1px;
+  margin: 0 14px;
+}
+box.zsrv-banner {
+  background-color: alpha(@zsrv_accent, 0.14);
+  border: 1px solid alpha(@zsrv_accent, 0.38);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+
+button.zsrv-primary {
+  background-image: none;
+  background-color: @zsrv_accent;
+  color: #ffffff;
+  border: 1px solid #8f66e6;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zsrv-primary:hover { background-color: #8a60e0; }
+button.zsrv-primary:disabled {
+  background-color: alpha(@zsrv_accent, 0.45);
+  border-color: transparent;
+  color: alpha(#ffffff, 0.75);
+}
+button.zsrv-accent {
+  background-image: none;
+  background-color: alpha(@zsrv_accent, 0.16);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@zsrv_accent, 0.50);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zsrv-accent:hover { background-color: alpha(@zsrv_accent, 0.28); }
+button.zsrv-ghost {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.14);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zsrv-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zsrv-ghost:disabled,
+button.zsrv-accent:disabled {
+  color: alpha(@theme_fg_color, 0.40);
+  border-color: alpha(@theme_fg_color, 0.10);
+}
+button.zsrv-icon {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  border: 1px solid alpha(@theme_fg_color, 0.12);
+  border-radius: 9px;
+  padding: 6px;
+  box-shadow: none;
+  color: @theme_fg_color;
+}
+button.zsrv-icon:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zsrv-seg {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.05);
+  color: alpha(@theme_fg_color, 0.72);
+  border: 1px solid alpha(@theme_fg_color, 0.12);
+  border-radius: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 0;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+button.zsrv-seg:hover { background-color: alpha(@theme_fg_color, 0.10); }
+button.zsrv-seg:checked {
+  background-color: @zsrv_accent;
+  color: #ffffff;
+  border-color: @zsrv_accent;
+}
+button.zsrv-seg-first { border-radius: 9px 0 0 9px; }
+button.zsrv-seg-last { border-radius: 0 9px 9px 0; }
+"""
+
+
+def run(cmd):
+    """Run a command and return (exit code, text)."""
+    try:
+        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=120)
+        return done.returncode, done.stdout
+    except Exception as error:  # command missing, timeout, and so on
+        return 1, str(error)
+
+
+def is_active(unit):
+    return run(["systemctl", "is-active", "--quiet", unit])[0] == 0
+
+
+def is_enabled(unit):
+    """True only for a real boot link. A static or alias unit does not start."""
+    # Keep stderr separate. For a SysV service such as pure-ftpd, systemctl
+    # prints a redirect note on stderr; that note must not hide "enabled".
+    try:
+        done = subprocess.run(["systemctl", "is-enabled", unit],
+                              stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL,
+                              text=True, timeout=120)
+    except Exception:
+        return False
+    return (done.returncode == 0 and
+            done.stdout.strip() in ("enabled", "enabled-runtime"))
+
+
+def read_role():
+    """The saved mode, from the helper. server, client or custom."""
+    try:
+        with open(ROLE_FILE, "r", encoding="utf-8") as handle:
+            text = handle.read().strip()
+    except OSError:
+        text = ""
+    return text if text in ("server", "client", "custom") else ""
+
+
+def mode_from(states):
+    """All on is a server, all off is a client, anything else is a mix."""
+    on = sum(1 for unit, _name, _ports, _text in SERVICES
+             if states.get(unit, (False, False))[1])
+    if on == len(SERVICES):
+        return "server"
+    if on == 0:
+        return "client"
+    return "custom"
+
+
+def read_theme():
+    """The saved theme choice: system, light or dark. System by default."""
+    try:
+        with open(THEME_FILE, "r", encoding="utf-8") as handle:
+            for line in handle:
+                key, sep, value = line.partition("=")
+                if sep and key.strip() == "theme":
+                    value = value.strip().lower()
+                    if value in THEME_MODES:
+                        return value
+    except OSError:
+        pass
+    return "system"
+
+
+def save_theme(mode):
+    """Write the theme choice. A failure here is not worth a broken window."""
+    if mode not in THEME_MODES:
+        return
+    try:
+        os.makedirs(os.path.dirname(THEME_FILE), exist_ok=True)
+        temp = THEME_FILE + ".tmp"
+        with open(temp, "w", encoding="utf-8") as handle:
+            handle.write("theme=%s\n" % mode)
+        os.replace(temp, THEME_FILE)
+    except OSError:
+        pass
+
+
+def theme_exists(name):
+    # Adwaita is built into GTK, so it has no folder of its own.
+    if name in ("Adwaita", "HighContrast"):
+        return True
+    return any(os.path.isdir(os.path.join(base, name)) for base in THEME_DIRS)
+
+
+class Theme:
+    """Switch this window between the desktop theme, light and dark.
+
+    Only this program changes. The rest of the desktop keeps its own theme.
+    """
+
+    def __init__(self):
+        self.settings = Gtk.Settings.get_default()
+        self.system_theme = "Adwaita"
+        self.system_dark = False
+        if self.settings is not None:
+            self.system_theme = (self.settings.get_property("gtk-theme-name")
+                                 or "Adwaita")
+            self.system_dark = bool(
+                self.settings.get_property("gtk-application-prefer-dark-theme"))
+        self.mode = "system"
+
+    def pick(self, mode):
+        for name in THEME_NAMES.get(mode, ()):
+            if theme_exists(name):
+                return name
+        return None
+
+    def apply(self, mode):
+        if mode not in THEME_MODES:
+            mode = "system"
+        self.mode = mode
+        if self.settings is None:
+            return
+        if mode == "system":
+            self.settings.set_property("gtk-theme-name", self.system_theme)
+            self.settings.set_property("gtk-application-prefer-dark-theme",
+                                       self.system_dark)
+            return
+        name = self.pick(mode)
+        if name:
+            self.settings.set_property("gtk-theme-name", name)
+        self.settings.set_property("gtk-application-prefer-dark-theme",
+                                   mode == "dark")
+
+
+def fail2ban_text():
+    """One line: does Fail2Ban run, and how many addresses it banned."""
+    if not is_active("fail2ban"):
+        return False, "Fail2Ban: off. It stays outside the client and server switches."
+    count = ""
+    try:
+        with open(FAIL2BAN_STATE, "r", encoding="utf-8") as handle:
+            parts = handle.read().split()
+        if len(parts) == 2 and parts[0] == "on" and parts[1].isdigit():
+            count = parts[1]
+    except OSError:
+        count = ""
+    if not count:
+        return True, "Fail2Ban: on. The banned count is not ready yet."
+    if count == "1":
+        return True, ("Fail2Ban: on. It has banned 1 address. "
+                      "It stays outside the switches.")
+    return True, ("Fail2Ban: on. It has banned %s addresses. "
+                  "It stays outside the switches." % count)
+
+
+def probe():
+    """Read the real state from the system. Slow, so run it off the UI."""
+    states = {}
+    for unit, _name, _ports, _text in SERVICES:
+        states[unit] = (is_active(unit), is_enabled(unit))
+    f2b_on, f2b_text = fail2ban_text()
+    return states, mode_from(states), read_role(), f2b_on, f2b_text
+
+
+def status_lines():
+    lines = []
+    for unit, name, ports, _text in SERVICES:
+        active = is_active(unit)
+        enabled = is_enabled(unit)
+        lines.append("%-10s %-8s %-9s port %s  %s" % (
+            unit,
+            "active" if active else "stopped",
+            "boot" if enabled else "no-boot",
+            ports,
+            name))
+    return lines
+
+
+def mode_now():
+    """Work out the mode from the services, so the window never lies."""
+    states = {}
+    for unit, _name, _ports, _text in SERVICES:
+        states[unit] = (False, is_enabled(unit))
+    return mode_from(states)
+
+
+class ServiceRow(Gtk.Box):
+    def __init__(self, unit, name, ports, text, on_change):
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.unit = unit
+        self.on_change = on_change
+        self._loading = False
+        self.enabled = False
+        self.get_style_context().add_class("zsrv-row")
+
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label=name, xalign=0)
+        title.get_style_context().add_class("zsrv-name")
+        meta = Gtk.Label(label="%s   \u00b7   port %s" % (text, ports), xalign=0)
+        meta.get_style_context().add_class("zsrv-meta")
+        meta.set_line_wrap(True)
+        labels.pack_start(title, False, False, 0)
+        labels.pack_start(meta, False, False, 0)
+        self.pack_start(labels, True, True, 0)
+
+        self.dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.dot.get_style_context().add_class("zsrv-dot-off")
+        self.pack_start(self.dot, False, False, 0)
+
+        self.state = Gtk.Label(label="Checking\u2026", xalign=1,
+                               valign=Gtk.Align.CENTER)
+        self.state.get_style_context().add_class("zsrv-state")
+        self.pack_start(self.state, False, False, 0)
+
+        self.switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.switch.set_active(False)
+        self.switch.connect("notify::active", self.on_switch)
+        self.pack_start(self.switch, False, False, 0)
+
+    def _set_dot(self, kind):
+        context = self.dot.get_style_context()
+        for name in ("zsrv-dot-on", "zsrv-dot-off", "zsrv-dot-warn"):
+            context.remove_class(name)
+        context.add_class("zsrv-dot-" + kind)
+
+    def on_switch(self, switch, _param):
+        if self._loading:
+            return
+        # Keep the note in step with the switch before Apply is pressed.
+        self.note("will be on" if switch.get_active() else "will be off",
+                  "warn")
+        self.on_change()
+
+    def note(self, text, dot):
+        self.state.set_text(text)
+        self._set_dot(dot)
+
+    def set_switch(self, on):
+        """Move the switch without telling the window about it."""
+        self._loading = True
+        self.switch.set_active(on)
+        self._loading = False
+        self.note("Will turn on" if on else "Will turn off", "warn")
+
+    def refresh(self, active, enabled):
+        self.enabled = enabled
+        self._loading = True
+        self.switch.set_active(enabled)
+        self._loading = False
+        if active and enabled:
+            self.note("Running \u00b7 starts at boot", "on")
+        elif active:
+            self.note("Running \u00b7 this session only", "warn")
+        elif enabled:
+            self.note("Starts at boot \u00b7 stopped now", "warn")
+        else:
+            self.note("Off", "off")
+
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Server Setup")
+        self.set_name("zsrv")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_default_size(720, 680)
+        self.set_border_width(22)
+        self.alive = True
+        self.busy = False
+        self.refreshing = False
+        self.dirty = False
+        self._setting_theme = False
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.theme = Theme()
+        saved_theme = read_theme()
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.add(outer)
+
+        # -- header: name, subtitle, theme switch and refresh -----------
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label="Server Setup", xalign=0)
+        title.get_style_context().add_class("zsrv-title")
+        subtitle = Gtk.Label(
+            label="Turn this computer into a server, or back into a client.",
+            xalign=0)
+        subtitle.get_style_context().add_class("zsrv-sub")
+        titles.pack_start(title, False, False, 0)
+        titles.pack_start(subtitle, False, False, 0)
+        header.pack_start(titles, True, True, 0)
+
+        self.refresh_button = Gtk.Button(
+            valign=Gtk.Align.CENTER,
+            tooltip_text="Check the services again")
+        self.refresh_button.set_image(Gtk.Image.new_from_icon_name(
+            "view-refresh-symbolic", Gtk.IconSize.BUTTON))
+        self.refresh_button.get_style_context().add_class("zsrv-icon")
+        self.refresh_button.connect("clicked", lambda _b: self.request_refresh())
+        header.pack_start(self.refresh_button, False, False, 0)
+
+        theme_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                            valign=Gtk.Align.CENTER, tooltip_text="Theme")
+        theme_box.get_style_context().add_class("zsrv-seg")
+        labels = (("system", "System"), ("light", "Light"), ("dark", "Dark"))
+        group = None
+        self.theme_buttons = {}
+        for index, (key, label) in enumerate(labels):
+            if group is None:
+                button = Gtk.RadioButton.new_with_label_from_widget(None, label)
+                group = button
+            else:
+                button = Gtk.RadioButton.new_with_label_from_widget(group, label)
+            context = button.get_style_context()
+            context.add_class("zsrv-seg")
+            if index == 0:
+                context.add_class("zsrv-seg-first")
+            if index == len(labels) - 1:
+                context.add_class("zsrv-seg-last")
+            button.set_mode(False)
+            button.connect("toggled", self.on_theme_toggled, key)
+            theme_box.pack_start(button, False, False, 0)
+            self.theme_buttons[key] = button
+        header.pack_start(theme_box, False, False, 0)
+        outer.pack_start(header, False, False, 0)
+
+        # -- mode banner -------------------------------------------------
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        banner.get_style_context().add_class("zsrv-banner")
+        self.mode_dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.mode_dot.get_style_context().add_class("zsrv-dot-off")
+        banner.pack_start(self.mode_dot, False, False, 0)
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.mode_title = Gtk.Label(label="Checking the services\u2026", xalign=0)
+        self.mode_title.get_style_context().add_class("zsrv-banner-title")
+        self.mode_sub = Gtk.Label(label="", xalign=0)
+        self.mode_sub.get_style_context().add_class("zsrv-banner-sub")
+        self.mode_sub.set_line_wrap(True)
+        mode_box.pack_start(self.mode_title, False, False, 0)
+        mode_box.pack_start(self.mode_sub, False, False, 0)
+        banner.pack_start(mode_box, True, True, 0)
+        outer.pack_start(banner, False, False, 0)
+
+        # -- service card ------------------------------------------------
+        section = Gtk.Label(label="SERVICES", xalign=0)
+        section.get_style_context().add_class("zsrv-sec")
+        outer.pack_start(section, False, False, 0)
+
+        self.rows_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.rows_card.get_style_context().add_class("zsrv-card")
+        self.rows = []
+        for index, (unit, name, ports, text) in enumerate(SERVICES):
+            if index:
+                separator = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+                separator.get_style_context().add_class("zsrv-sep")
+                self.rows_card.pack_start(separator, False, False, 0)
+            row = ServiceRow(unit, name, ports, text, self.on_changed)
+            self.rows.append(row)
+            self.rows_card.pack_start(row, False, False, 0)
+        outer.pack_start(self.rows_card, False, False, 0)
+
+        # -- Fail2Ban line -----------------------------------------------
+        f2b_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.f2b_dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.f2b_dot.get_style_context().add_class("zsrv-dot-off")
+        f2b_line.pack_start(self.f2b_dot, False, False, 0)
+        self.fail2ban = Gtk.Label(xalign=0)
+        self.fail2ban.get_style_context().add_class("zsrv-state")
+        self.fail2ban.set_line_wrap(True)
+        f2b_line.pack_start(self.fail2ban, True, True, 0)
+        outer.pack_start(f2b_line, False, False, 0)
+
+        # -- note line ---------------------------------------------------
+        self.note = Gtk.Label(xalign=0)
+        self.note.get_style_context().add_class("zsrv-note")
+        self.note.set_line_wrap(True)
+        self.note.set_text("Switch a service, then press Apply changes. "
+                           "Changes ask for the admin password one time.")
+        outer.pack_start(self.note, False, False, 0)
+
+        # -- actions -----------------------------------------------------
+        self.actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        outer.pack_start(self.actions, False, False, 0)
+
+        self.client_button = Gtk.Button(label="Use as a client")
+        self.client_button.get_style_context().add_class("zsrv-ghost")
+        self.client_button.connect("clicked", self.on_client)
+        self.actions.pack_start(self.client_button, False, False, 0)
+
+        self.server_button = Gtk.Button(label="Use as a server")
+        self.server_button.get_style_context().add_class("zsrv-accent")
+        self.server_button.connect("clicked", self.on_server)
+        self.actions.pack_start(self.server_button, False, False, 0)
+
+        self.apply_button = Gtk.Button(label="Apply changes")
+        self.apply_button.get_style_context().add_class("zsrv-primary")
+        self.apply_button.connect("clicked", self.on_apply)
+        self.actions.pack_end(self.apply_button, False, False, 0)
+
+        self.client_button.set_tooltip_text("Stop all six services and keep them off at boot")
+        self.server_button.set_tooltip_text("Start all six services and keep them on at boot")
+        self.apply_button.set_tooltip_text("Apply the switches as they are now")
+
+        # Show the saved theme, then check the services in the background.
+        self._setting_theme = True
+        self.theme_buttons[saved_theme].set_active(True)
+        self._setting_theme = False
+        self.theme.apply(saved_theme)
+        self.connect("destroy", self.on_destroy)
+        self.request_refresh()
+        GLib.timeout_add_seconds(15, self.on_tick)
+
+    # -- theme ---------------------------------------------------------
+    def on_theme_toggled(self, button, key):
+        if self._setting_theme or not button.get_active():
+            return
+        self.theme.apply(key)
+        save_theme(key)
+
+    # -- state ---------------------------------------------------------
+    def on_destroy(self, _widget):
+        self.alive = False
+        Gtk.main_quit()
+
+    def on_tick(self):
+        if self.alive and not self.dirty and not self.busy:
+            self.request_refresh()
+        return True
+
+    def on_changed(self):
+        self.dirty = True
+        pending = sum(1 for row in self.rows
+                      if row.switch.get_active() != row.enabled)
+        if pending:
+            self.apply_button.set_label("Apply changes (%d)" % pending)
+        else:
+            self.apply_button.set_label("Apply changes")
+
+    def request_refresh(self):
+        """Start a background read of the service state."""
+        if self.busy or self.refreshing or not self.alive:
+            return
+        self.refreshing = True
+        threading.Thread(target=self._probe_worker, daemon=True).start()
+
+    def _probe_worker(self):
+        try:
+            result = probe()
+        except Exception as error:  # keep the window usable
+            result = None
+            text = str(error)
+        else:
+            text = ""
+        GLib.idle_add(self._probe_done, result, text)
+
+    def _probe_done(self, result, error):
+        if not self.alive:
+            return False
+        self.refreshing = False
+        if result is None:
+            self.set_note("Could not read the service state. %s" % error, "err")
+            return False
+        states, mode, saved, f2b_on, f2b_text = result
+        if not self.dirty and not self.busy:
+            for row in self.rows:
+                active, enabled = states.get(row.unit, (False, False))
+                row.refresh(active, enabled)
+            self.apply_button.set_label("Apply changes")
+        self.show_mode(mode, saved)
+        self.fail2ban.set_text(f2b_text)
+        self.set_dot(self.fail2ban_dot_class(f2b_on), "f2b")
+        return False
+
+    def fail2ban_dot_class(self, on):
+        return "zsrv-dot-on" if on else "zsrv-dot-off"
+
+    def set_dot(self, css_class, which="mode"):
+        label = self.f2b_dot if which == "f2b" else self.mode_dot
+        context = label.get_style_context()
+        for name in ("zsrv-dot-on", "zsrv-dot-off", "zsrv-dot-warn"):
+            context.remove_class(name)
+        context.add_class(css_class)
+
+    def show_mode(self, mode, saved):
+        on = sum(1 for row in self.rows if row.enabled)
+        if mode == "server":
+            title = "Server"
+            text = "All six services run and start at boot."
+            dot = "zsrv-dot-on"
+        elif mode == "client":
+            title = "Client"
+            text = "All six services are off and stay off at boot."
+            dot = "zsrv-dot-off"
+        else:
+            title = "Custom mix"
+            text = ("%d of 6 services start at boot. The others stay off."
+                    % on)
+            dot = "zsrv-dot-warn"
+        if saved and saved != mode:
+            text += "  The saved choice was '%s'." % saved
+        self.mode_title.set_text(title)
+        self.mode_sub.set_text(text)
+        self.set_dot(dot, "mode")
+
+    def set_note(self, text, kind="info"):
+        context = self.note.get_style_context()
+        for name in ("zsrv-note", "zsrv-note-ok", "zsrv-note-warn",
+                     "zsrv-note-err"):
+            context.remove_class(name)
+        context.add_class({"ok": "zsrv-note-ok", "warn": "zsrv-note-warn",
+                           "err": "zsrv-note-err"}.get(kind, "zsrv-note"))
+        self.note.set_text(text)
+
+    def set_actions(self, enabled):
+        self.actions.set_sensitive(enabled)
+        self.rows_card.set_sensitive(enabled)
+        self.refresh_button.set_sensitive(enabled)
+        self.theme_buttons["system"].get_parent().set_sensitive(True)
+
+    # -- actions -------------------------------------------------------
+    def set_all(self, on):
+        for row in self.rows:
+            row.set_switch(on)
+        self.dirty = True
+        self.on_changed()
+
+    def on_client(self, _button):
+        self.set_all(False)
+        self.apply("Stopping every service and keeping it off at boot.")
+
+    def on_server(self, _button):
+        self.set_all(True)
+        self.apply("Starting every service and keeping it on at boot.")
+
+    def on_apply(self, _button):
+        self.apply()
+
+    def apply(self, intent=None):
+        if self.busy:
+            return
+        on = [row.unit for row in self.rows if row.switch.get_active()]
+        off = [row.unit for row in self.rows if not row.switch.get_active()]
+        self.set_note("%s A password window appears if the system asks for one."
+                      % (intent or "Applying the switches."), "info")
+        self.busy = True
+        self.set_actions(False)
+        threading.Thread(target=self._apply_worker, args=(on, off),
+                         daemon=True).start()
+
+    def _apply_worker(self, on, off):
+        if shutil.which("pkexec") is None:
+            code, output = 127, "pkexec is not installed"
+        else:
+            cmd = ["pkexec", APPLY,
+                   "--on", ",".join(on),
+                   "--off", ",".join(off)]
+            code, output = run(cmd)
+        GLib.idle_add(self._apply_done, code, output)
+
+    def _apply_done(self, code, output):
+        if not self.alive:
+            return False
+        self.busy = False
+        self.dirty = False
+        self.set_actions(True)
+        if code == 0:
+            self.set_note("Done. The services now match the switches.", "ok")
+        elif code in (126, 127):
+            self.set_note("The change was not allowed or was cancelled. "
+                          "Nothing was altered.", "warn")
+        else:
+            lines = [line.strip() for line in output.strip().splitlines()
+                     if line.strip()]
+            self.set_note("The change failed (code %s). %s"
+                          % (code, lines[-1] if lines else ""), "err")
+        # Read the real state again after the helper ran.
+        self.request_refresh()
+        return False
+
+
+def main():
+    if "--status" in sys.argv[1:]:
+        for line in status_lines():
+            print(line)
+        print("mode: %s" % mode_now())
+        print(fail2ban_text()[1])
+        return 0
+    window = Window()
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,8 @@
+/* Let the live session account start the installer without a password.
+   The account "zanos" exists only on the live image. */
+polkit.addRule(function(action, subject) {
+    if (subject.user == "zanos" &&
+        action.id == "org.freedesktop.policykit.exec") {
+        return polkit.Result.YES;
+    }
+});

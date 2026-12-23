@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DMG Opener
+Comment=Open macOS disk images (.dmg) and extract files or macOS apps
+Exec=/usr/local/bin/zanos-dmg gui %f
+Icon=drive-optical
+Terminal=false
+Categories=Utility;System;FileTools;
+Keywords=dmg;disk image;macOS;Apple;app;extract;open;
+MimeType=application/x-apple-diskimage;

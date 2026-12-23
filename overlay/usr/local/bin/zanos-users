@@ -1,0 +1,815 @@
+#!/usr/bin/python3
+# ZanOS User Accounts - add, change and remove the normal accounts on this
+# computer.
+#
+# The window runs as the signed-in user. Every change goes through one call
+# to zanos-users-apply, and that helper runs as root through pkexec. So the
+# user sees one password prompt for the change, not one for each field.
+#
+#   zanos-users            open the window
+import grp
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+APPLY = "/usr/local/bin/zanos-users-apply"
+USER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+NO_SHELLS = ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false",
+             "/usr/bin/false", "/bin/sync")
+
+CSS = b"""
+@define-color zusr_accent #7b52d3;
+@define-color zusr_ok #2f9e6e;
+@define-color zusr_warn #d18f00;
+@define-color zusr_err #d9534f;
+
+#zusr {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+label.zusr-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: @theme_fg_color;
+}
+label.zusr-sub {
+  font-size: 13px;
+  color: alpha(@theme_fg_color, 0.62);
+}
+label.zusr-sec {
+  font-size: 12px;
+  font-weight: 700;
+  color: alpha(@theme_fg_color, 0.55);
+}
+label.zusr-banner-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: @theme_fg_color;
+}
+label.zusr-banner-sub {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.68);
+}
+label.zusr-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: @theme_fg_color;
+}
+label.zusr-meta {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.60);
+}
+label.zusr-note { font-size: 12px; color: alpha(@theme_fg_color, 0.68); }
+label.zusr-note-ok { font-size: 12px; color: @zusr_ok; }
+label.zusr-note-warn { font-size: 12px; color: @zusr_warn; }
+label.zusr-note-err { font-size: 12px; color: @zusr_err; }
+
+box.zusr-card {
+  background-color: alpha(@theme_fg_color, 0.045);
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 14px;
+}
+box.zusr-row { padding: 12px 16px; }
+separator.zusr-sep {
+  background-color: alpha(@theme_fg_color, 0.08);
+  min-height: 1px;
+  margin: 0 16px;
+}
+box.zusr-banner {
+  background-color: alpha(@zusr_accent, 0.14);
+  border: 1px solid alpha(@zusr_accent, 0.38);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+button.zusr-primary {
+  background-image: none;
+  background-color: @zusr_accent;
+  color: #ffffff;
+  border: 1px solid #8f66e6;
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zusr-primary:hover { background-color: #8a60e0; }
+button.zusr-primary:disabled {
+  background-color: alpha(@zusr_accent, 0.45);
+  border-color: transparent;
+  color: alpha(#ffffff, 0.75);
+}
+button.zusr-ghost {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.14);
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zusr-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zusr-ghost:disabled { color: alpha(@theme_fg_color, 0.35); }
+button.zusr-danger {
+  background-image: none;
+  background-color: alpha(@zusr_err, 0.12);
+  color: @zusr_err;
+  border: 1px solid alpha(@zusr_err, 0.40);
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zusr-danger:hover { background-color: alpha(@zusr_err, 0.24); }
+button.zusr-danger:disabled { color: alpha(@theme_fg_color, 0.35); border-color: alpha(@theme_fg_color, 0.10); }
+button.zusr-icon {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  border: 1px solid alpha(@theme_fg_color, 0.12);
+  border-radius: 9px;
+  padding: 6px;
+  box-shadow: none;
+  color: @theme_fg_color;
+}
+button.zusr-icon:hover { background-color: alpha(@theme_fg_color, 0.12); }
+
+label.zusr-dialog-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: @theme_fg_color;
+}
+label.zusr-dialog-sub {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.62);
+}
+label.zusr-field-error {
+  font-size: 12px;
+  color: @zusr_err;
+}
+label.zusr-hint {
+  font-size: 10px;
+  color: alpha(@theme_fg_color, 0.58);
+}
+"""
+
+
+def sudo_group():
+    try:
+        return grp.getgrnam("sudo")
+    except KeyError:
+        return None
+
+
+def get_users():
+    """Return the normal user accounts, with the signed-in account first."""
+    sudo = sudo_group()
+    members = set(sudo.gr_mem) if sudo else set()
+    sudo_gid = sudo.gr_gid if sudo else -1
+    me = os.geteuid()
+    users = []
+    for pw in pwd.getpwall():
+        if not (1000 <= pw.pw_uid < 60000):
+            continue
+        if pw.pw_shell in NO_SHELLS:
+            continue
+        full = (pw.pw_gecos or "").split(",")[0].strip() or pw.pw_name
+        users.append({
+            "username": pw.pw_name,
+            "full_name": full,
+            "uid": pw.pw_uid,
+            "home": pw.pw_dir,
+            "is_admin": (pw.pw_name in members or pw.pw_gid == sudo_gid),
+            "is_current": pw.pw_uid == me,
+        })
+    users.sort(key=lambda u: (not u["is_current"], u["username"].lower()))
+    return users
+
+
+def full_name_problem(full):
+    if len(full) > 128:
+        return "The full name is too long. Use 128 characters or fewer."
+    for ch in full:
+        if ord(ch) < 32 or ord(ch) == 127 or ch in ":,":
+            return "The full name cannot contain colons, commas or control characters."
+    return None
+
+
+def password_problem(password):
+    if not password:
+        return "Enter a password."
+    if "\n" in password or "\r" in password:
+        return "The password cannot contain a line break."
+    if len(password) > 1024:
+        return "The password is too long. Use 1024 characters or fewer."
+    return None
+
+
+def make_password_file(password):
+    """Write the password to a private temp file for the root helper."""
+    fd, path = tempfile.mkstemp(prefix="zanos-users-", suffix=".pw")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(password + "\n")
+    except Exception:
+        try:
+            os.close(fd)
+        except Exception:
+            pass
+        try:
+            os.unlink(path)
+        except Exception:
+            pass
+        raise
+    return path
+
+
+def output_lines(output):
+    return [line.strip() for line in (output or "").splitlines()
+            if line.strip()]
+
+
+def error_text(code, output):
+    lines = output_lines(output)
+    for line in reversed(lines):
+        if line.startswith("ERROR:"):
+            return line[len("ERROR:"):].strip()
+    if code == 126:
+        return "Cancelled. No changes were made."
+    if code == 127:
+        return "Administrator sign-in was refused, or the account helper is missing. No changes were made."
+    if lines:
+        return lines[-1]
+    return "The change failed (code %d)." % code
+
+
+def success_text(code, output, fallback):
+    lines = output_lines(output)
+    for line in reversed(lines):
+        if not line.startswith("ERROR:"):
+            return line
+    return fallback
+
+
+class FieldDialog(Gtk.Dialog):
+    """Shared layout and validation helpers for the account dialogs."""
+
+    def __init__(self, parent, title, heading, subtitle, ok_label, on_ok=None):
+        super().__init__(title=title, transient_for=parent, modal=True,
+                         destroy_with_parent=True)
+        self.set_default_size(560, -1)
+        self.set_border_width(8)
+        self.result = None
+        self.on_ok = on_ok
+        area = self.get_content_area()
+        area.set_spacing(4)
+
+        title_label = Gtk.Label(label=heading, xalign=0)
+        title_label.get_style_context().add_class("zusr-dialog-title")
+        area.pack_start(title_label, False, False, 0)
+        sub_label = Gtk.Label(label=subtitle, xalign=0)
+        sub_label.get_style_context().add_class("zusr-dialog-sub")
+        sub_label.set_line_wrap(True)
+        area.pack_start(sub_label, False, False, 0)
+
+        self.grid = Gtk.Grid()
+        self.grid.set_column_spacing(12)
+        self.grid.set_row_spacing(3)
+        self.grid.set_margin_top(2)
+        self.grid.set_margin_bottom(1)
+        area.pack_start(self.grid, True, True, 0)
+        self.row = 0
+        self.error = Gtk.Label(xalign=0)
+        self.error.set_line_wrap(True)
+        self.error.set_size_request(-1, 16)
+        self.error.get_style_context().add_class("zusr-field-error")
+        area.pack_start(self.error, False, False, 0)
+
+        self.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        self.ok_button = self.add_button(ok_label, Gtk.ResponseType.OK)
+        self.ok_button.get_style_context().add_class("zusr-primary")
+        self.ok_button.set_can_default(True)
+        self.set_default_response(Gtk.ResponseType.OK)
+        self.connect("response", self.on_response)
+        self.show_all()
+
+    def add_entry(self, label, placeholder="", visibility=True, hint=None):
+        caption = Gtk.Label(label=label, xalign=0)
+        entry = Gtk.Entry()
+        entry.set_placeholder_text(placeholder)
+        entry.set_visibility(visibility)
+        entry.set_hexpand(True)
+        entry.set_activates_default(True)
+        self.grid.attach(caption, 0, self.row, 1, 1)
+        self.grid.attach(entry, 1, self.row, 1, 1)
+        self.row += 1
+        if hint:
+            note = Gtk.Label(label=hint, xalign=0)
+            note.set_line_wrap(True)
+            note.set_max_width_chars(58)
+            note.get_style_context().add_class("zusr-hint")
+            self.grid.attach(note, 1, self.row, 1, 1)
+            self.row += 1
+        return entry
+
+    def add_widget(self, label, widget, hint=None):
+        caption = Gtk.Label(label=label, xalign=0)
+        self.grid.attach(caption, 0, self.row, 1, 1)
+        self.grid.attach(widget, 1, self.row, 1, 1)
+        self.row += 1
+        if hint:
+            note = Gtk.Label(label=hint, xalign=0)
+            note.set_line_wrap(True)
+            note.set_max_width_chars(58)
+            note.get_style_context().add_class("zusr-hint")
+            self.grid.attach(note, 1, self.row, 1, 1)
+            self.row += 1
+
+    def show_error(self, message):
+        self.error.set_text(message)
+
+    def on_response(self, _dialog, response):
+        if response != Gtk.ResponseType.OK:
+            self.destroy()
+            return
+        self.error.set_text("")
+        if self.validate():
+            result = self.result
+            callback = self.on_ok
+            self.destroy()
+            if callback:
+                callback(result)
+
+
+class AddDialog(FieldDialog):
+    def __init__(self, parent, on_ok=None):
+        super().__init__(
+            parent, "Add Account", "Add Account",
+            "Create a new account that can sign in on this computer.",
+            "Create Account", on_ok=on_ok)
+        self.full = self.add_entry("Full name", "e.g. Alex Smith",
+                                   hint="Shown on the login window. Can be left empty.")
+        self.username = self.add_entry(
+            "Username", "e.g. alex",
+            hint="Lowercase, starts with a letter; cannot be changed later.")
+        self.pw = self.add_entry("Password", "", visibility=False)
+        self.pw2 = self.add_entry("Confirm password", "", visibility=False)
+        self.show_pw = Gtk.CheckButton(label="Show passwords")
+        self.show_pw.connect("toggled", self.on_show_pw)
+        caption = Gtk.Label(label="", xalign=0)
+        self.grid.attach(caption, 0, self.row, 1, 1)
+        self.grid.attach(self.show_pw, 1, self.row, 1, 1)
+        self.row += 1
+        self.admin = Gtk.CheckButton(label="Administrator")
+        self.add_widget(
+            "Account type", self.admin,
+            hint="Administrators can use sudo, install software and change system settings.")
+        self.show_all()
+        self.username.grab_focus()
+
+    def on_show_pw(self, button):
+        visible = button.get_active()
+        self.pw.set_visibility(visible)
+        self.pw2.set_visibility(visible)
+
+    def validate(self):
+        full = self.full.get_text().strip()
+        username = self.username.get_text().strip()
+        password = self.pw.get_text()
+        confirm = self.pw2.get_text()
+        if full:
+            problem = full_name_problem(full)
+            if problem:
+                self.show_error(problem)
+                return False
+        if not username:
+            self.show_error("Enter a username.")
+            return False
+        if not USER_RE.match(username):
+            self.show_error("Usernames must start with a lowercase letter and use only lowercase letters, numbers, dashes and underscores.")
+            return False
+        try:
+            pwd.getpwnam(username)
+            self.show_error("An account named '%s' already exists." % username)
+            return False
+        except KeyError:
+            pass
+        try:
+            grp.getgrnam(username)
+            self.show_error("A group named '%s' already exists. Choose a different username." % username)
+            return False
+        except KeyError:
+            pass
+        problem = password_problem(password)
+        if problem:
+            self.show_error(problem)
+            return False
+        if password != confirm:
+            self.show_error("The passwords do not match.")
+            return False
+        self.result = {
+            "username": username,
+            "full_name": full or username,
+            "password": password,
+            "admin": bool(self.admin.get_active()),
+        }
+        return True
+
+
+class EditDialog(FieldDialog):
+    def __init__(self, parent, user, on_ok=None):
+        self.user = user
+        super().__init__(
+            parent, "Edit Account", "Edit Account",
+            "Change the name, password or role for @%s." % user["username"],
+            "Save Changes", on_ok=on_ok)
+        self.grid.attach(Gtk.Label(label="Username", xalign=0), 0, self.row, 1, 1)
+        name = Gtk.Label(label=user["username"], xalign=0)
+        name.get_style_context().add_class("zusr-name")
+        self.grid.attach(name, 1, self.row, 1, 1)
+        self.row += 1
+        self.full = self.add_entry("Full name", "e.g. Alex Smith")
+        self.full.set_text(user["full_name"])
+        self.pw =         self.add_entry(
+            "New password", "", visibility=False,
+            hint="Leave both boxes empty to keep the current password.")
+        self.pw2 = self.add_entry("Confirm password", "", visibility=False)
+        self.show_pw = Gtk.CheckButton(label="Show passwords")
+        self.show_pw.connect("toggled", self.on_show_pw)
+        self.grid.attach(Gtk.Label(label="", xalign=0), 0, self.row, 1, 1)
+        self.grid.attach(self.show_pw, 1, self.row, 1, 1)
+        self.row += 1
+        self.admin = Gtk.CheckButton(label="Administrator")
+        self.admin.set_active(bool(user["is_admin"]))
+        self.add_widget(
+            "Account type", self.admin,
+            hint="Administrators can use sudo, install software and change system settings.")
+        self.show_all()
+        self.full.grab_focus()
+
+    def on_show_pw(self, button):
+        visible = button.get_active()
+        self.pw.set_visibility(visible)
+        self.pw2.set_visibility(visible)
+
+    def validate(self):
+        full = self.full.get_text().strip()
+        password = self.pw.get_text()
+        confirm = self.pw2.get_text()
+        if full:
+            problem = full_name_problem(full)
+            if problem:
+                self.show_error(problem)
+                return False
+        new_password = None
+        if password or confirm:
+            problem = password_problem(password)
+            if problem:
+                self.show_error(problem)
+                return False
+            if password != confirm:
+                self.show_error("The passwords do not match.")
+                return False
+            new_password = password
+        self.result = {
+            "username": self.user["username"],
+            "full_name": full or self.user["username"],
+            "password": new_password,
+            "admin": bool(self.admin.get_active()),
+        }
+        return True
+
+
+class RemoveDialog(FieldDialog):
+    def __init__(self, parent, user, on_ok=None):
+        self.user = user
+        super().__init__(
+            parent, "Remove Account", "Remove Account",
+            "Remove the account @%s (%s) from this computer?"
+            % (user["username"], user["full_name"]),
+            "Remove Account", on_ok=on_ok)
+        context = self.ok_button.get_style_context()
+        context.remove_class("zusr-primary")
+        context.add_class("zusr-danger")
+        self.delete_home = Gtk.CheckButton(
+            label="Also delete the home folder and its files (%s)" % user["home"])
+        self.delete_home.set_active(True)
+        self.grid.attach(self.delete_home, 0, self.row, 2, 1)
+        self.row += 1
+        warning = Gtk.Label(
+            label="This cannot be undone. The account cannot sign in again.",
+            xalign=0)
+        warning.set_line_wrap(True)
+        warning.get_style_context().add_class("zusr-field-error")
+        self.grid.attach(warning, 0, self.row, 2, 1)
+        self.row += 1
+        self.show_all()
+
+    def validate(self):
+        self.result = {"username": self.user["username"],
+                       "delete_home": bool(self.delete_home.get_active())}
+        return True
+
+
+class UsersWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="User Accounts")
+        self.set_name("zusr")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_default_size(780, 640)
+        self.set_border_width(22)
+        self.busy = False
+        self.users = []
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.add(outer)
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        icon = Gtk.Image.new_from_icon_name("system-users", Gtk.IconSize.DIALOG)
+        icon.set_pixel_size(44)
+        icon.set_valign(Gtk.Align.CENTER)
+        header.pack_start(icon, False, False, 0)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label="User Accounts", xalign=0)
+        title.get_style_context().add_class("zusr-title")
+        subtitle = Gtk.Label(
+            label="Add, change or remove the accounts that can sign in on this computer.",
+            xalign=0)
+        subtitle.get_style_context().add_class("zusr-sub")
+        subtitle.set_line_wrap(True)
+        titles.pack_start(title, False, False, 0)
+        titles.pack_start(subtitle, False, False, 0)
+        header.pack_start(titles, True, True, 0)
+
+        self.refresh_button = Gtk.Button(
+            valign=Gtk.Align.CENTER, tooltip_text="Check the accounts again")
+        self.refresh_button.set_image(Gtk.Image.new_from_icon_name(
+            "view-refresh-symbolic", Gtk.IconSize.BUTTON))
+        self.refresh_button.get_style_context().add_class("zusr-icon")
+        self.refresh_button.connect("clicked", self.on_refresh)
+        header.pack_start(self.refresh_button, False, False, 0)
+
+        self.add_button = Gtk.Button(label="Add Account",
+                                     valign=Gtk.Align.CENTER)
+        self.add_button.get_style_context().add_class("zusr-primary")
+        self.add_button.connect("clicked", self.on_add)
+        header.pack_start(self.add_button, False, False, 0)
+        outer.pack_start(header, False, False, 0)
+
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        banner.get_style_context().add_class("zusr-banner")
+        banner_icon = Gtk.Image.new_from_icon_name(
+            "dialog-information-symbolic", Gtk.IconSize.MENU)
+        banner_icon.set_valign(Gtk.Align.CENTER)
+        banner.pack_start(banner_icon, False, False, 0)
+        banner_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.banner_title = Gtk.Label(label="Reading the accounts\u2026", xalign=0)
+        self.banner_title.get_style_context().add_class("zusr-banner-title")
+        self.banner_sub = Gtk.Label(
+            label="Only an administrator can add, change or remove accounts.",
+            xalign=0)
+        self.banner_sub.get_style_context().add_class("zusr-banner-sub")
+        self.banner_sub.set_line_wrap(True)
+        banner_text.pack_start(self.banner_title, False, False, 0)
+        banner_text.pack_start(self.banner_sub, False, False, 0)
+        banner.pack_start(banner_text, True, True, 0)
+        outer.pack_start(banner, False, False, 0)
+
+        self.note = Gtk.Label(
+            label="Choose an account to change it, or press Add Account.",
+            xalign=0)
+        self.note.set_line_wrap(True)
+        self.set_note("Choose an account to change it, or press Add Account.",
+                      "info")
+        outer.pack_start(self.note, False, False, 0)
+
+        section = Gtk.Label(label="ACCOUNTS", xalign=0)
+        section.get_style_context().add_class("zusr-sec")
+        outer.pack_start(section, False, False, 0)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        scroller.set_vexpand(True)
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.card.get_style_context().add_class("zusr-card")
+        scroller.add(self.card)
+        outer.pack_start(scroller, True, True, 0)
+
+        self.refresh_users()
+        self.connect("destroy", Gtk.main_quit)
+
+    def set_note(self, text, kind="info"):
+        context = self.note.get_style_context()
+        for name in ("zusr-note", "zusr-note-ok", "zusr-note-warn",
+                     "zusr-note-err"):
+            context.remove_class(name)
+        context.add_class({"ok": "zusr-note-ok",
+                           "warn": "zusr-note-warn",
+                           "err": "zusr-note-err"}.get(kind, "zusr-note"))
+        self.note.set_text(text)
+
+    def clear_card(self):
+        for child in self.card.get_children():
+            self.card.remove(child)
+
+    def refresh_users(self):
+        try:
+            self.users = get_users()
+        except Exception as error:
+            self.users = []
+            self.set_note("Could not read the account list: %s" % error, "err")
+        count = len(self.users)
+        if count == 1:
+            self.banner_title.set_text("1 account on this computer")
+        else:
+            self.banner_title.set_text("%d accounts on this computer" % count)
+        self.clear_card()
+        if not self.users:
+            empty = Gtk.Label(label="No normal user accounts were found.")
+            empty.set_margin_top(24)
+            empty.set_margin_bottom(24)
+            empty.get_style_context().add_class("zusr-meta")
+            self.card.pack_start(empty, False, False, 0)
+            self.card.show_all()
+            return
+        admin_count = sum(1 for u in self.users if u["is_admin"])
+        for index, user in enumerate(self.users):
+            if index:
+                separator = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+                separator.get_style_context().add_class("zusr-sep")
+                self.card.pack_start(separator, False, False, 0)
+            self.card.pack_start(self.make_row(user, admin_count),
+                                 False, False, 0)
+        self.card.show_all()
+
+    def make_row(self, user, admin_count):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        row.get_style_context().add_class("zusr-row")
+
+        avatar = Gtk.Image.new_from_icon_name("avatar-default",
+                                              Gtk.IconSize.DIALOG)
+        avatar.set_pixel_size(44)
+        avatar.set_valign(Gtk.Align.CENTER)
+        row.pack_start(avatar, False, False, 0)
+
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        name = Gtk.Label(label=user["full_name"], xalign=0)
+        name.set_ellipsize(3)
+        name.get_style_context().add_class("zusr-name")
+        meta_parts = ["@" + user["username"],
+                      "Administrator" if user["is_admin"] else "Standard user"]
+        if user["is_current"]:
+            meta_parts.append("You")
+        meta = Gtk.Label(label=" \u00b7 ".join(meta_parts), xalign=0)
+        meta.get_style_context().add_class("zusr-meta")
+        text.pack_start(name, False, False, 0)
+        text.pack_start(meta, False, False, 0)
+        row.pack_start(text, True, True, 0)
+
+        edit = Gtk.Button(label="Edit")
+        edit.get_style_context().add_class("zusr-ghost")
+        edit.set_valign(Gtk.Align.CENTER)
+        edit.connect("clicked", lambda _b, u=user: self.on_edit(u))
+        row.pack_start(edit, False, False, 0)
+
+        remove = Gtk.Button(label="Remove")
+        remove.get_style_context().add_class("zusr-danger")
+        remove.set_valign(Gtk.Align.CENTER)
+        remove.connect("clicked", lambda _b, u=user: self.on_remove(u))
+        if user["is_current"]:
+            remove.set_sensitive(False)
+            remove.set_tooltip_text(
+                "You cannot remove the account you are signed in with.")
+        elif user["is_admin"] and admin_count <= 1:
+            remove.set_sensitive(False)
+            remove.set_tooltip_text(
+                "This is the last administrator account. Make another account an administrator first.")
+        row.pack_start(remove, False, False, 0)
+        return row
+
+    def set_busy(self, busy):
+        self.busy = busy
+        self.add_button.set_sensitive(not busy)
+        self.refresh_button.set_sensitive(not busy)
+        self.card.set_sensitive(not busy)
+
+    def on_refresh(self, _button):
+        if self.busy:
+            return
+        self.refresh_users()
+        self.set_note("Account list checked.", "info")
+
+    def on_add(self, _button):
+        if self.busy:
+            return
+        AddDialog(self, on_ok=self.add_created)
+
+    def add_created(self, result):
+        args = ["--add",
+                "--user", result["username"],
+                "--full-name", result["full_name"],
+                "--admin", "1" if result["admin"] else "0"]
+        self.start_change(
+            args, password=result["password"],
+            fallback="Account '%s' was created." % result["username"])
+
+    def on_edit(self, user):
+        if self.busy:
+            return
+        EditDialog(self, user, on_ok=self.edit_done)
+
+    def edit_done(self, result):
+        args = ["--edit",
+                "--user", result["username"],
+                "--full-name", result["full_name"],
+                "--admin", "1" if result["admin"] else "0"]
+        self.start_change(
+            args, password=result["password"],
+            fallback="Account '%s' was changed." % result["username"])
+
+    def on_remove(self, user):
+        if self.busy:
+            return
+        RemoveDialog(self, user, on_ok=self.remove_done)
+
+    def remove_done(self, result):
+        username = result["username"]
+        args = ["--remove",
+                "--user", username,
+                "--delete-home", "1" if result["delete_home"] else "0"]
+        self.start_change(
+            args, fallback="Account '%s' was removed." % username)
+
+    def start_change(self, args, password=None, fallback="Account changed."):
+        if self.busy:
+            return
+        self.set_busy(True)
+        self.set_note("Making the change. A password window may appear.",
+                      "info")
+        threading.Thread(target=self._worker,
+                         args=(args, password, fallback),
+                         daemon=True).start()
+
+    def _worker(self, args, password, fallback):
+        pwfile = None
+        try:
+            if not shutil.which("pkexec"):
+                code, output = 127, "ERROR: pkexec is not installed."
+            else:
+                cmd = ["pkexec", APPLY] + list(args)
+                if password is not None:
+                    pwfile = make_password_file(password)
+                    cmd += ["--password-file", pwfile]
+                proc = subprocess.run(
+                    cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True)
+                code, output = proc.returncode, proc.stdout
+        except Exception as error:
+            code, output = 1, "ERROR: %s" % error
+        finally:
+            if pwfile:
+                try:
+                    os.unlink(pwfile)
+                except Exception:
+                    pass
+        GLib.idle_add(self._done, code, output, fallback)
+
+    def _done(self, code, output, fallback):
+        self.set_busy(False)
+        if code == 0:
+            message = success_text(code, output, fallback)
+            self.refresh_users()
+            self.set_note(message, "ok")
+        else:
+            self.set_note(error_text(code, output), "err")
+        return False
+
+
+def main():
+    Gtk.Window.set_default_icon_name("system-users")
+    window = UsersWindow()
+    window.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

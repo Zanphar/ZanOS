@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome to ZanOS</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family: Inter, "DejaVu Sans", sans-serif; color:#f2f4f8;
+         background: radial-gradient(120% 90% at 20% 0%, #2b3a63 0%, #171a26 55%, #0b0c10 100%);
+         min-height:100vh; padding:56px 8vw; line-height:1.6; }
+  h1 { font-size:34px; margin:0 0 4px; letter-spacing:-.5px; }
+  p.lead { color:#a9b1c4; margin:0 0 30px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px; max-width:1000px; }
+  .card { background:rgba(255,255,255,.06); border-radius:14px; padding:18px 20px;
+          box-shadow:0 0 0 .5px rgba(255,255,255,.12); }
+  .card h2 { font-size:15px; margin:0 0 8px; }
+  .card p, .card li { font-size:13px; color:#c9d0de; margin:0; }
+  ul { margin:0; padding-left:18px; }
+  code { background:rgba(255,255,255,.1); padding:1px 5px; border-radius:4px; font-size:12px; }
+  .foot { margin-top:30px; font-size:12px; color:#8d94a6; }
+</style>
+</head>
+<body>
+  <h1>Welcome to ZanOS</h1>
+  <p class="lead">ZanOS 1.1 (Northern Lights) · a desktop system for x86 and x64 computers</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Start here</h2>
+      <ul>
+        <li>Use the ZanOS menu at the top left for all apps.</li>
+        <li>The dock at the bottom holds your favourite apps.</li>
+        <li>Search files with <code>Catfish</code> or <code>Recoll</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Your apps</h2>
+      <ul>
+        <li>Firefox: web browser</li>
+        <li>Thunderbird: email</li>
+        <li>VLC: video and music</li>
+        <li>LibreOffice Writer: word processor</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Turn this PC into a server</h2>
+      <p>Open <b>Server</b> from the menu. Start Apache, MySQL, pure-ftpd, sendmail, SSH or DNS with one click. Each switch starts a real service on its real port.</p>
+    </div>
+    <div class="card">
+      <h2>Users</h2>
+      <p>Add more accounts in <b>Settings → Users and Groups</b>. Every account has its own home folder, desktop and settings.</p>
+    </div>
+    <div class="card">
+      <h2>Memory</h2>
+      <p>ZanOS runs well with 4 GB of RAM on the x86 build and 6 GB on the x64 build. 8 GB is comfortable.</p>
+    </div>
+    <div class="card">
+      <h2>Help</h2>
+      <p>Press <code>F1</code> in most apps, or open a terminal and type <code>man zanos</code>.</p>
+    </div>
+  </div>
+
+  <p class="foot">ZanOS is a Linux system. This page is stored on your computer at /usr/share/zanos/welcome.html.</p>
+</body>
+</html>

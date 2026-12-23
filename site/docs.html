@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZanOS 1.1 Northern Lights — guide</title>
+<meta name="description" content="How to start ZanOS, sign in, install it to a disk, use Server Setup, run Windows, macOS and FreeBSD programs, fix common problems, and build the image yourself.">
+<meta name="theme-color" content="#06060d">
+<link rel="icon" href="img/logo.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="aurora" aria-hidden="true"><div class="veil"></div></div>
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="index.html">
+      <img src="img/logo.png" alt="" width="30" height="30">
+      ZanOS <span class="ver">1.1 Northern Lights</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="index.html">Overview</a>
+      <a href="index.html#features">Features</a>
+      <a href="index.html#gallery">Screenshots</a>
+      <a href="docs.html" aria-current="page">Guide</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <p class="eyebrow"><span class="dot"></span>Guide</p>
+      <h1>From stick to desktop</h1>
+      <p class="lead">This page covers the first start, the sign-in, the installer, the extras and the common problems. It is short on purpose: most steps are one action.</p>
+    </div>
+  </section>
+
+  <section class="section--tight">
+    <div class="wrap doc">
+      <nav class="toc" aria-label="On this page">
+        <b>On this page</b>
+        <a href="#start">Quick start</a>
+        <a href="#session">Sign-in</a>
+        <a href="#install">Install to a disk</a>
+        <a href="#zubi">Install inside Windows</a>
+        <a href="#upgrade">Upgrade the system</a>
+        <a href="#dmg">Open a DMG file</a>
+        <a href="#windows">Run Windows programs</a>
+        <a href="#apps">Apps and desktop</a>
+        <a href="#accounts">User Accounts</a>
+        <a href="#server">Server Setup</a>
+        <a href="#darwin">macOS programs</a>
+        <a href="#freebsd">FreeBSD programs</a>
+        <a href="#compilers">Compilers</a>
+        <a href="#trouble">Problems</a>
+        <a href="#build">Build from source</a>
+      </nav>
+
+      <div class="doc-body">
+
+        <section id="start">
+          <h2>Quick start</h2>
+          <ol class="steps">
+            <li>
+              <h3>Write the image to a stick</h3>
+              <p>Use the Workstation &amp; Server Edition. The download page has the command and the hash to check.</p>
+              <a class="btn btn--ghost btn--small" href="download.html#verify">How to write and check</a>
+            </li>
+            <li>
+              <h3>Boot the machine from the stick</h3>
+              <p>Open the boot menu of the computer (often F12, F11 or Esc at power-on) and pick the USB stick. Make sure the machine starts the stick in UEFI mode if it only offers that.</p>
+            </li>
+            <li>
+              <h3>Pick the first menu entry</h3>
+              <p>The ZanOS boot menu appears. Press Enter on <b>ZanOS 1.1 (Northern Lights) &mdash; live desktop</b>.</p>
+            </li>
+            <li>
+              <h3>Wait for the boot screen</h3>
+              <p>The ZanOS screen with the logo shows while the system starts. From a slow USB stick this can take about 100 seconds. On a disk it is much shorter.</p>
+            </li>
+            <li>
+              <h3>Sign in</h3>
+              <p>Type the password <b>zanos</b> at the login window. The desktop opens on the same screen.</p>
+            </li>
+            <li>
+              <h3>Look around</h3>
+              <p>Open the menu in the top bar, or use the dock at the bottom. Nothing you do on the stick changes your own disks, unless you start the installer.</p>
+            </li>
+          </ol>
+        </section>
+
+        <section id="session">
+          <h2>Sign-in and session</h2>
+          <p>The login window comes first. The account is <b>zanos</b> and the password is <b>zanos</b>. That password does not change.</p>
+          <p>After the password, the desktop starts on the same screen as the login window. Only one desktop runs: the live system does not open a second one on another virtual terminal.</p>
+        </section>
+
+        <section id="install">
+          <h2>Install to a disk</h2>
+          <ol class="steps">
+            <li>
+              <h3>Start the installer</h3>
+              <p>Double-click the <b>ZanOS Installer</b> icon on the desktop, or open it from the menu. The ZanOS Installer starts. The icon is on the desktop of the stick only; an installed system does not get it.</p>
+            </li>
+            <li>
+              <h3>Pick the language and the disk</h3>
+              <p>Read the disk list two times. The installer uses the whole disk you pick and removes what is on it.</p>
+            </li>
+            <li>
+              <h3>Choose the account</h3>
+              <p>Give the machine its own user name and password. The password cannot be empty; a short one is accepted. Set the root (administrator) password in the two boxes below. You can also tick <b>Use the same password for the administrator account</b> to use the user password for root. The computer name starts as <b>zanos</b>. The installer removes the live account <b>zanos</b> from the disk, so the account you make is the one that signs in.</p>
+            </li>
+            <li>
+              <h3>Install and restart</h3>
+              <p>When the copy is done, restart and remove the stick. The disk boots ZanOS on BIOS and on UEFI machines.</p>
+            </li>
+          </ol>
+          <h3>What the installed system keeps</h3>
+          <p>The apps, the compatibility layers (Windows, macOS and FreeBSD), the 32-bit graphics drivers, the boot screen, the trusted desktop icons and the Server packages. The desktop icons are trusted in the build, and a small start-up script writes the trust mark again at every login, so an account made later has trusted icons too.</p>
+        </section>
+
+        <section id="zubi">
+          <h2>Install inside Windows (Zubi)</h2>
+          <p>ZanOS can live in one file on the Windows NTFS disk, like Zubi. It does not make or change a partition. The installer <b>Install-ZanOS.exe</b> and the uninstaller <b>Uninstall-ZanOS.exe</b> are self-contained C++ programs. They ship in the <b>zubi</b> folder of the ZanOS ISO file and in <b>ZanOS-Zubi.zip</b> on the download page. On Windows, open the ISO, go to <b>zubi</b> and run <b>Install-ZanOS.exe</b>, or unpack the ZIP. Keep the ZanOS ISO file on the computer.</p>
+          <ol class="steps">
+            <li>
+              <h3>Prepare Windows</h3>
+              <p>Turn off Fast Startup, then shut down Windows fully. Do not use Hibernate. On UEFI computers, Secure Boot can stay on: the installer stages the MOK automatically, and on the first start the blue MokManager screen asks you to confirm and enter the password <b>1</b>. You need 20 GB or more free on the Windows drive (C:); the default ZanOS disk is 24 GB and you can pick 20 GB or more.</p>
+            </li>
+            <li>
+              <h3>Run the installer</h3>
+              <p>Double-click <b>Install-ZanOS.exe</b> in the Zubi folder. In the ZanOS Setup window, click Next. Give the ZanOS user name, full name, computer name and password on the Account page, and pick the disk size. On the ZanOS files page, the installer shows the ZanOS disc or ISO file it found; click <b>Browse for ISO...</b> to pick another file. Click <b>Install</b>: it checks the disk and Secure Boot, copies the ISO files to <b>C:\ZanOS\install</b> and adds a boot entry. On the last page click <b>Restart now</b>, or click Close and restart later.</p>
+            </li>
+            <li>
+              <h3>Wait for the first start</h3>
+              <p>The first ZanOS start shows <b>ZanOS Zubi</b> messages. It makes <b>C:\ZanOS\disks\root.disk</b> and copies the system into it. This takes several minutes; do not turn off the computer. Then sign in with the account you made.</p>
+            </li>
+          </ol>
+          <p>To start ZanOS again, pick <b>ZanOS 1.1</b> in the Windows boot menu on BIOS. On UEFI, open the boot menu of the computer (often F12, F11 or Esc at power on) and pick <b>ZanOS 1.1</b>; Windows Boot Manager stays the normal start. In ZanOS, the Windows disk is at <b>/host</b>.</p>
+          <p>On UEFI with Secure Boot on, ZanOS uses a signed boot chain: <b>shimx64.efi</b> starts the MOK-signed GRUB (<b>grubx64.efi</b>), which starts the ZanOS kernel. The kernel is signed with the ZanOS Machine Owner Key (MOK). The shim is the Debian 13 shim, signed by Microsoft; it trusts the Debian Secure Boot CA and the enrolled MOK. The installer copies the shim, Debian MokManager (<b>mmx64.efi</b>), GRUB and the ZanOS Machine Owner Key (<b>MOK.cer</b>) to <b>\EFI\ZanOS</b> on the EFI System Partition, and creates the boot entry for <b>shimx64.efi</b>. On UEFI Secure Boot systems the installer also stages the MOK for enrolment automatically: it writes the <b>MokNew</b> and <b>MokAuth</b> EFI variables, so MokManager already has the key ready. On the first start, MokManager starts by itself and shows a blue screen: if "Verification failed: (0x1A) Security Violation" appears, press Enter; press Enter at "Shim UEFI key management", choose <b>Enroll MOK</b>, choose <b>Continue</b>, choose <b>Yes</b>, enter the password <b>1</b> and choose <b>Reboot</b>. After that, Secure Boot starts ZanOS normally. You enrol the key only once per computer.</p>
+          <p>Use <b>System Upgrade</b> in ZanOS for package and kernel updates; a kernel update writes the Zubi boot menu again. The <b>Upgrade ZanOS</b> app on a newer live image does not list Zubi installs, because it looks at disk partitions. To remove ZanOS, run <b>Uninstall-ZanOS.exe</b> or open <b>Settings &gt; Apps &gt; ZanOS 1.1 (inside Windows)</b>, then click <b>Remove</b>. It removes the boot entry (and extra ZanOS boot entries), the boot loader and <b>C:\ZanOS</b> with all files in it.</p>
+          <p>To check the steps without changes, run <b>Install-ZanOS.exe --dry-run --iso "D:\ZanOS-1.1-amd64-workstation-server.iso"</b> in a Command Prompt. The <b>README.txt</b> in the Zubi folder has the common problems and fixes. When you install from an ISO file, the installer checks its SHA-256 using <b>iso.sha256</b> next to the installer or the ISO; the check is skipped if that sidecar file is missing.</p>
+          <p>Zubi changes the boot entry once. If BitLocker protection is on for the Windows drive, <b>Install-ZanOS.exe</b> turns it off for 2 restarts before the change; Windows turns it on again by itself after the next Windows starts, so Windows does not ask for a BitLocker recovery key. The Zubi GRUB menu also sets <b>tpm_fail_fatal=0</b>, so a GRUB TPM measurement error does not stop the start. The installer writes <b>C:\ProgramData\ZanOS\zubi-install.log</b> and diagnostics to <b>C:\ProgramData\ZanOS\zubi-diag.txt</b>. The first start writes <b>C:\ZanOS\zubi-boot.log</b>, and on an error it writes the exact text to <b>C:\ZanOS\zubi-last-error.txt</b>. Run <b>Install-ZanOS.exe --diagnose</b> in an administrator Command Prompt to write the diagnostics file again without changing anything. If a TPM or BitLocker screen stops the start, write down or photograph the exact text and send the diagnostics, boot log and error files.</p>
+          <p>To give ZanOS more space later, run <b>Resize-ZanOS.exe</b>. It grows <b>C:\ZanOS\disks\root.disk</b> and updates the ZanOS disk size. ZanOS grows its file system to match on the next start. Shrinking is not supported.</p>
+        </section>
+
+        <section id="upgrade">
+          <h2>Upgrade the installed system</h2>
+          <p>There are two ways to upgrade ZanOS:</p>
+          <ul>
+            <li><b>Package updates</b> on the installed system: open <b>System Upgrade</b> from the menu or the App Drawer. Press <b>Check for updates</b> to see how many packages can be upgraded. Press <b>Upgrade now</b>, then enter your password once. The window shows the progress and the result. This covers the desktop, the apps, the server packages, security fixes and the kernel, and keeps your files and settings. Restart the computer after the upgrade if the kernel was updated.</li>
+            <li><b>Upgrade to a newer ZanOS version</b>: start a newer ZanOS image (USB stick or DVD). On the live desktop, open <b>Upgrade ZanOS</b> on the desktop or in the App Drawer. It lists each installed ZanOS on the computer with its disk and version. Pick the system, press <b>Upgrade ZanOS</b>, then read the question and press <b>Upgrade ZanOS</b> again. Type your password only if the computer asks for it; on the live system it does not ask.</li>
+          </ul>
+          <h3>What the newer image keeps</h3>
+          <p>The upgrade copies the system files, programs and kernel from the live image to the installed disk. Your home folders, accounts and passwords, network connections, server data and logs stay. It also keeps the old kernel and the old boot menu as a fallback, and updates the boot menu for the new kernel. Restart the computer and remove the stick when the window says the upgrade is finished.</p>
+          <p>Before it changes the disk, the upgrade saves the old <b>/etc</b> and <b>/boot</b> in <b>/var/backups/zanos-upgrade-&lt;date&gt;</b> on the installed system. It writes a line to <b>/var/log/zanos-release-upgrade.log</b>.</p>
+          <p>If the installed system has the same version as the image, <b>Upgrade ZanOS</b> restores the system files and keeps your files. If it is newer than the image, the window says to use a newer image and does not change the disk. The upgrade needs at least 1 GB free on the installed disk.</p>
+          <p><b>System Upgrade</b> does not change the ZanOS version; it installs package updates. It does not run on the live stick, and the live stick does not change the running system. The upgrade uses a newer live image and an installed disk.</p>
+        </section>
+
+        <section id="dmg">
+          <h2>Open a DMG file</h2>
+          <p>A <b>.dmg</b> file is a macOS disk image. Double-click it in the file manager, or open <b>DMG Opener</b> from the App Drawer. Pick a DMG file, then press <b>Extract app</b> to copy a macOS app (<b>.app</b> folder) into a folder you choose, or <b>Extract all</b> to copy every file. <b>Open folder</b> extracts the image and shows the files in the file manager.</p>
+          <p>The same tool works in a terminal:</p>
+          <pre class="code">zanos-dmg list ~/Downloads/Stats.dmg
+zanos-dmg extract-app ~/Downloads/Stats.dmg ~/Downloads
+zanos-dmg extract ~/Downloads/Stats.dmg ~/Downloads/Stats-files
+zanos-dmg open ~/Downloads/Stats.dmg</pre>
+          <p>It reads HFS, HFS+ and APFS images with 7-Zip. A macOS app is a folder that ends in <b>.app</b>; it does not run as a Linux program. After you extract it, try it with <b>Run a macOS App</b>. Encrypted or damaged images cannot be opened.</p>
+        </section>
+
+        <section id="windows">
+          <h2>Run Windows programs</h2>
+          <p><b>Windows</b> opens a Windows command prompt with Wine. <b>Run a Windows Program</b> starts a <b>.exe</b> file; you can also double-click a <b>.exe</b> file in the file manager. The Windows drive <b>C:</b> is in <b>~/.wine/drive_c</b>.</p>
+          <pre class="code">zanos-windows --program ~/Downloads/setup.exe
+zanos-windows notepad
+zanos-windows --config</pre>
+          <p>Wine runs 64-bit and 32-bit Windows programs. Many programs work. Programs that need kernel drivers or anti-cheat software usually do not. <b>winetricks</b> is installed for extra Windows components, and <b>wine</b> also works directly in a terminal. The first start makes the Windows drive <b>C:</b> in <b>~/.wine/drive_c</b>.</p>
+        </section>
+
+        <section id="apps">
+          <h2>Apps and desktop</h2>
+          <p>The desktop has four shelves: the top bar with the menu, the desktop icons, the dock at the bottom, and the app drawer window.</p>
+          <ul>
+            <li><b>Menu</b> &mdash; the Xfce menu in the top bar. It lists every installed program and has a search box.</li>
+            <li><b>Desktop icons</b> &mdash; Home (your home folder) and, on the live desktop only, ZanOS Installer. One click opens them; there is no trust question. File System, Trash and other drives, media and network shares are hidden.</li>
+            <li><b>Dock</b> &mdash; the taskbar at the bottom with the programs you use most and the Trashcan. The dock icons are locked, so the Trashcan cannot be moved, removed or deleted. Click the Trashcan to open the trash. Right-click it to empty the trash. If the dock crashes or closes, it starts again by itself.</li>
+            <li><b>App drawer</b> &mdash; a small window with a grid of all programs. Press the <b>App Drawer</b> icon in the dock, or the grid button on the top bar, to open it. Type to search; <b>Escape</b> closes it.</li>
+          </ul>
+          <p>On the stick you have Firefox, Thunderbird, VLC, LibreOffice Writer, Calc and Impress, Evince, Rhythmbox, Krita, OBS Studio, VSCodium, Freebuff, the archive manager, Catfish, a terminal and the Steam installer.</p>
+          <p><b>Freebuff Desktop</b> is also installed: the free coding agent app. Open <b>Freebuff</b> in the App Drawer or the menu. The first start asks for a Freebuff account sign-in. The app updates itself.</p>
+          <p><b>VSCodium</b> is also installed: the free code editor, built from the open-source VS Code sources. Open <b>VSCodium</b> in the App Drawer or the menu.</p>
+          <p><b>Krita</b> is the digital painting program. Open <b>Krita</b> in the App Drawer or the menu.</p>
+          <p><b>OBS Studio</b> is for screen recording and live streaming. Open <b>OBS Studio</b> in the App Drawer or the menu.</p>
+          <p><b>Steam</b> is included as the Debian Steam installer. Open <b>Steam</b> in the App Drawer or the menu to set it up. The image also includes 64-bit and 32-bit Mesa Vulkan and GL drivers for games.</p>
+        </section>
+
+        <section id="accounts">
+          <h2>User Accounts</h2>
+          <p>Open <b>User Accounts</b> in the App Drawer or the menu. The window lists the normal accounts on the computer. Press <b>Add Account</b> to make a new account. Give a full name, a username and a password. Choose <b>Standard user</b> or <b>Administrator</b> (sudo). The new account gets a home folder from the desktop skeleton, so its desktop, dock and panel are ready at first sign-in.</p>
+          <p>Press <b>Edit</b> to change the full name, set a new password or change the role. Leave both password boxes empty to keep the current password. Press <b>Remove</b> to delete an account. You can also delete its home folder and files in the same step. This cannot be undone.</p>
+          <p>Each change asks for the administrator password once, through <code style="font-family:var(--mono)">pkexec</code>. You cannot remove the account you are signed in with. The last administrator account stays an administrator, so the computer always keeps a way to change system settings. User Accounts changes normal accounts only, never system accounts such as root. The login window reads the account list directly, so every account made during setup or in User Accounts appears there. The log is <code style="font-family:var(--mono)">/var/log/zanos-users.log</code>.</p>
+        </section>
+
+        <section id="server">
+          <h2>Server Setup</h2>
+          <p>The Workstation &amp; Server Edition has a real server stack: Apache with PHP, MariaDB, pure-ftpd, Sendmail, BIND and OpenSSH. The image starts as a client: all six services are off.</p>
+          <p><b>Server Setup</b> sits in the Dock. Press <b>Use as a server</b> to start all six and keep them on at boot. Press <b>Use as a client</b> to stop them and leave them off. Each service also has its own switch, so you can run one service and not the others. The window asks for the admin password once for each change. One line below the switches shows Fail2Ban: whether it runs, and how many addresses it has banned. Fail2Ban is not one of the switches; it runs in both modes.</p>
+          <p>The window also has a theme switch: <b>System</b> follows the desktop theme, and <b>Light</b> or <b>Dark</b> change only this window. It remembers your choice. A refresh button checks the services again, and the window also checks them on its own.</p>
+          <p>It writes its log to <code style="font-family:var(--mono)">/var/log/zanos-server.log</code> and saves the mode in <code style="font-family:var(--mono)">/etc/zanos/role</code>.</p>
+          <p>To see whether a service is up, open a terminal and ask the system:</p>
+          <pre class="code">systemctl is-active apache2 mariadb pure-ftpd sendmail named
+ss -ltnp | head</pre>
+          <p>These are real packages and real sockets. Nothing is simulated for a screenshot.</p>
+          <p><b>Fail2Ban</b> is part of the image in both modes. It reads the systemd journal, and after five failed OpenSSH sign-ins in ten minutes it bans the address for one hour. Its settings are in <code style="font-family:var(--mono)">/etc/fail2ban/jail.d/zanos.conf</code>. Ask it what it has banned with <code style="font-family:var(--mono)">sudo fail2ban-client status sshd</code>.</p>
+        </section>
+
+        <section id="darwin">
+          <h2>macOS programs</h2>
+          <p>The Workstation &amp; Server Edition carries the Darling layer: the Darwin code in user space, on top of Linux. It needs no virtual machine. It runs macOS command line programs. It can also start a program from a macOS <b>.app</b> folder. The two apps with a window that were tried did not start.</p>
+          <p>To start an app, open <b>Run a macOS App</b> in the menu and pick the <b>.app</b> folder. In the file manager, right-click the <b>.app</b> folder and pick <b>Run a macOS App</b>. A double click opens the folder instead, because Thunar treats a <b>.app</b> as a folder. From a terminal the same call is:</p>
+          <pre class="code">zanos-darwin --app /home/zanos/Downloads/Some.app</pre>
+          <p>A program that prints text shows its text in the terminal window. In the test image, the two apps with a window that were tried did not start: MacDown stopped at a WebKit symbol that Darling does not have, and Hex Fiend asked for a Tcl framework that Darling does not ship. No other app with a window was tried.</p>
+          <p>Open <b>Darwin (macOS)</b> in the App Drawer or the menu for a shell inside the macOS space, or ask for the version:</p>
+          <pre class="code">DPREFIX=/run/zanos/darling darling shell /usr/bin/sw_vers</pre>
+          <p>On the live system the prefix is in <b>/run/zanos/darling</b>. On an installed system it is in <b>~/.darling</b>; <code>zanos-darwin --print-prefix</code> shows the prefix for your system. The answer names the macOS version, 11.7.4.</p>
+          <p><b>What runs:</b> command line programs. <b>What did not run in the test:</b> MacDown and Hex Fiend, the two apps with a window that were tried. Most large apps do not start either. Darling is not complete Apple code. The Xcode screen, Adobe programs, games and apps that need Metal or a missing framework do not start. A program must be built for x86-64; a program for Apple silicon does not run.</p>
+          <p>The language runtimes (perl, ruby, python2) are left out of the image to keep it small; the programs that need them will not run. The JavaScriptCore framework is in the image. Darling has no package with a Tcl framework, so Hex Fiend cannot start.</p>
+        </section>
+
+        <section id="freebsd">
+          <h2>FreeBSD programs</h2>
+          <p>The Workstation &amp; Server Edition also carries the bsdulator layer: a FreeBSD system-call translator in user space, on top of Linux. It needs no virtual machine. It runs command line programs from the FreeBSD 14.4-RELEASE base system, which is in <code style="font-family:var(--mono)">/opt/freebsd</code>.</p>
+          <p>Open <b>FreeBSD</b> in the App Drawer or the menu for a FreeBSD console. The interactive FreeBSD shell does not work on a terminal in this layer, so the console runs each line you type as a separate FreeBSD shell command. In a terminal, <b>zanos-freebsd COMMAND</b> runs one FreeBSD command and <b>zanos-freebsd --program FILE</b> runs a FreeBSD program file. The menu entry <b>Run a FreeBSD Program</b> does the same and opens a file dialog.</p>
+          <pre class="code">zanos-freebsd uname -a
+zanos-freebsd ls /etc
+zanos-freebsd --program ~/Downloads/my-prog</pre>
+          <p>FreeBSD system paths such as <code style="font-family:var(--mono)">/bin</code>, <code style="font-family:var(--mono)">/usr/bin</code>, <code style="font-family:var(--mono)">/etc</code> and <code style="font-family:var(--mono)">/usr/local</code> point into <code style="font-family:var(--mono)">/opt/freebsd</code> when a FreeBSD program opens them. <code style="font-family:var(--mono)">/home</code> and <code style="font-family:var(--mono)">/tmp</code> are shared with ZanOS, so your files are visible.</p>
+          <p><b>What runs:</b> the FreeBSD shell running command lines with pipes and redirection, and programs such as <code style="font-family:var(--mono)">uname</code>, <code style="font-family:var(--mono)">ls</code>, <code style="font-family:var(--mono)">cat</code>, <code style="font-family:var(--mono)">grep</code>, <code style="font-family:var(--mono)">find</code>, <code style="font-family:var(--mono)">sed</code>, <code style="font-family:var(--mono)">awk</code>, <code style="font-family:var(--mono)">tr</code>, <code style="font-family:var(--mono)">wc</code>, <code style="font-family:var(--mono)">sort</code> and <code style="font-family:var(--mono)">mkdir</code>. <b>What does not work in this layer:</b>           the interactive FreeBSD shell on a terminal, <code style="font-family:var(--mono)">head</code> and <code style="font-family:var(--mono)">tail</code> stop at Capsicum with "unable to init casper", <code style="font-family:var(--mono)">ps</code> cannot read kernel memory, and a shell script that starts with <code style="font-family:var(--mono)">#!/bin/sh</code> starts the Linux shell instead of the FreeBSD one. A program must be built for x86-64 FreeBSD.</p>
+        </section>
+
+        <section id="compilers">
+          <h2>Compilers</h2>
+          <p>The image carries tools to build programs for Linux, Windows and macOS. <b>Linux:</b> <code style="font-family:var(--mono)">gcc</code>, <code style="font-family:var(--mono)">g++</code>, <code style="font-family:var(--mono)">make</code>, <code style="font-family:var(--mono)">cmake</code> and <code style="font-family:var(--mono)">pkg-config</code>. <b>Windows:</b> <code style="font-family:var(--mono)">x86_64-w64-mingw32-gcc</code> and <code style="font-family:var(--mono)">x86_64-w64-mingw32-g++</code> for 64-bit programs, and the <code style="font-family:var(--mono)">i686-w64-mingw32-</code> versions for 32-bit programs. <b>macOS:</b> <code style="font-family:var(--mono)">zanos-macos-gcc</code> and <code style="font-family:var(--mono)">zanos-macos-g++</code> build for Intel Macs; put <code style="font-family:var(--mono)">--arm64</code> first for Apple Silicon.</p>
+          <pre class="code">gcc hello.c -o hello
+x86_64-w64-mingw32-gcc hello.c -o hello.exe
+zanos-macos-gcc hello.c -o hello-mac
+zanos-macos-gcc --arm64 hello.c -o hello-mac-arm64</pre>
+          <p>The macOS compiler is <code style="font-family:var(--mono)">zig</code> in <code style="font-family:var(--mono)">/opt/zig</code>. It carries its own macOS headers and linker, so no Apple SDK is needed. Windows programs run with the Windows layer (Wine) on ZanOS. macOS programs run only partly under Darling; copy them to a Mac for full support.</p>
+        </section>
+
+        <section id="trouble">
+          <h2>Problems</h2>
+
+          <details>
+            <summary>The screen stays black after the boot menu</summary>
+            <p>Wait. The boot screen appears a little after the kernel starts, and a slow stick can take a minute. If the screen is still black after two minutes, check that the machine starts in the mode you picked (UEFI or BIOS) and that the stick was written in DD mode.</p>
+          </details>
+
+          <details>
+            <summary>The login window does not appear</summary>
+            <p>The login window runs on virtual terminal 7. If the screen shows only text, press <b>Ctrl+Alt+F7</b>. The login window belongs to LightDM; its log is at <code style="font-family:var(--mono)">/var/log/lightdm/lightdm.log</code>.</p>
+          </details>
+
+          <details>
+            <summary>The system is slow</summary>
+            <p>The whole system runs from the stick. A USB 2.0 port or a slow stick makes every start and every program slow. For real work, install to a disk.</p>
+          </details>
+
+          <details>
+            <summary>An installed launcher says it is not trusted</summary>
+            <p>Double-click it once and choose <b>Mark as trusted</b>, or run <code style="font-family:var(--mono)">zanos-trust-desktop</code> in a terminal. The live images already carry the trust mark.</p>
+          </details>
+
+          <details>
+            <summary>I cannot sign in with my own account on the stick</summary>
+            <p>The live account is <b>zanos</b> with the password <b>zanos</b>. An account you make during an install is only on the installed disk.</p>
+          </details>
+
+          <details>
+            <summary>A Windows program does not start</summary>
+            <p>Try another program, or run <code style="font-family:var(--mono)">zanos-windows --config</code> to change the Windows version. Some programs need extra Windows components: run <code style="font-family:var(--mono)">winetricks</code> in a terminal to install them. Programs that need kernel drivers or anti-cheat software usually do not run in Wine. Start Windows programs from the desktop session so Wine can use the screen.</p>
+          </details>
+
+          <details>
+            <summary>Steam or game setup</summary>
+            <p>Open <b>Steam</b> from the menu once and let it finish its first setup; it needs an internet connection. The image includes the 32-bit Mesa graphics drivers that many games use. If a game has no picture, check the graphics driver and try a restart after the first setup.</p>
+          </details>
+        </section>
+
+        <section id="build">
+          <h2>Build from source</h2>
+          <p>The image is built by one script from a live base ISO. Run it on a Linux machine or in WSL2 Ubuntu as root, inside a Linux folder (not on a Windows drive). It needs about 30 GB free and network access.</p>
+          <pre class="code">sudo bash build.sh all   <span class="c"># every step that is not done yet</span>
+bash build.sh status     <span class="c"># which steps are done</span></pre>
+          <p>The steps are <b>deps</b>, <b>fetch</b>, <b>unpack</b>, <b>rootfs</b> and <b>pack</b>. Each finished step writes a marker, so a second run continues where the first stopped. The result is <code style="font-family:var(--mono)">ZanOS-1.1-amd64-workstation-server.iso</code> with its <code style="font-family:var(--mono)">.sha256</code> file. This is the same name as the file on the download page, so the image needs no new name.</p>
+          <p>What goes into the image: <code style="font-family:var(--mono)">packages.list</code> names the packages, <code style="font-family:var(--mono)">overlay/</code> holds the extra files, and <code style="font-family:var(--mono)">assets/</code> holds the pictures, including the boot screen made by <code style="font-family:var(--mono)">assets/make-splash.py</code>.</p>
+          <p>The complete source is on the <a href="download.html#source">download page</a> as <code style="font-family:var(--mono)">ZanOS-1.1-source.tar.gz</code>. Unpack it, then run <code style="font-family:var(--mono)">sudo bash build.sh all</code>. To make the archive again, run <code style="font-family:var(--mono)">bash distro.sh</code> on Linux, WSL or Git Bash, or <code style="font-family:var(--mono)">distro.bat</code> on Windows. Both scripts write the archive and its <code style="font-family:var(--mono)">.sha256</code> file to <code style="font-family:var(--mono)">site/downloads/</code>.</p>
+          <div class="callout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/></svg>
+            <p>Full build notes, the folder layout and the hash of each image are in the <b>README.md</b> in the project root.</p>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="band reveal">
+        <div>
+          <h2>Still stuck?</h2>
+          <p>Check the picture gallery to see what each step should look like.</p>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <a class="btn btn--ghost" href="index.html#gallery">Screenshots</a>
+          <a class="btn btn--primary" href="download.html">Download</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html">
+          <img src="img/logo.png" alt="" width="30" height="30"> ZanOS
+        </a>
+        <p>64-bit (x86_64) live system and installation image with a complete desktop environment.</p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <ul>
+          <li><a href="index.html#features">Features</a></li>
+          <li><a href="index.html#gallery">Screenshots</a></li>
+          <li><a href="download.html">Download</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Learn</h4>
+        <ul>
+          <li><a href="docs.html#start">Quick start</a></li>
+          <li><a href="docs.html#install">Install</a></li>
+          <li><a href="docs.html#windows">Windows programs</a></li>
+          <li><a href="docs.html#darwin">macOS programs</a></li>
+          <li><a href="docs.html#server">Server setup</a></li>
+          <li><a href="docs.html#build">Build from source</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Images</h4>
+        <ul>
+          <li><a href="download.html#workstation">Workstation &amp; Server Edition</a></li>
+          <li><a href="download.html#verify">Verify a download</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>ZanOS 1.1 Northern Lights. Version 1.1.</span>
+      <span>Copyright &copy; 2026-2027 Charles McDonald. All rights reserved.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Darwin (macOS)
+Comment=Run macOS command line programs with Darling
+Exec=zanos-darwin
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Utility;
+Keywords=macOS;Darwin;Darling;

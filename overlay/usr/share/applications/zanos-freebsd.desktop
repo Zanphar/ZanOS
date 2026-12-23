@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=FreeBSD
+Comment=Run FreeBSD command line programs with bsdulator
+Exec=zanos-freebsd
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Utility;
+Keywords=FreeBSD;BSD;bsdulator;shell;

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Upgrade ZanOS
+Comment=Upgrade an installed ZanOS from this image
+Exec=/usr/local/bin/zanos-image-upgrade
+Icon=system-software-update
+Terminal=false
+Categories=System;Utility;
+Keywords=upgrade;zanos;release;system;

@@ -1,0 +1,228 @@
+#!/bin/bash
+# ZanOS FreeBSD - run FreeBSD programs on this computer.
+#
+# This uses bsdulator, a compatibility layer. bsdulator translates FreeBSD
+# system calls into Linux system calls, so a FreeBSD program runs without a
+# virtual machine. It is not a complete FreeBSD. Many command line programs
+# work; some fail, for example programs that use Capsicum process
+# descriptors (head, tail) or read kernel memory (ps).
+#
+# The FreeBSD base system (14.4-RELEASE) is in /opt/freebsd. FreeBSD system
+# paths (/bin, /usr/bin, /etc and others) point into that folder when a
+# FreeBSD program opens them. Other paths, such as /home and /tmp, are the
+# normal Linux folders, so files in your home folder are visible.
+#
+#   zanos-freebsd                  open a FreeBSD console
+#   zanos-freebsd COMMAND [ARGS]   run a FreeBSD command, e.g. uname -a
+#   zanos-freebsd --program [PATH] run a FreeBSD program file
+#   zanos-freebsd --help           show this text
+set -u
+
+ROOT=/opt/freebsd
+ENGINE=/usr/local/bin/bsdulator
+LOADER="$ROOT/libexec/ld-elf.so.1"
+
+usage() {
+  cat <<'EOF'
+ZanOS FreeBSD - run FreeBSD programs with bsdulator
+
+  zanos-freebsd                  open a FreeBSD console
+  zanos-freebsd COMMAND [ARGS]   run a command from the FreeBSD base
+                                 system (for example: uname -a  ls /etc)
+  zanos-freebsd --program [PATH] run a FreeBSD program file; without PATH
+                                 a file dialog opens
+  zanos-freebsd --help           show this text
+
+The FreeBSD base system is in /opt/freebsd. Your home folder and /tmp are
+shared with ZanOS. Some FreeBSD programs do not work in this layer.
+EOF
+}
+
+fail() {
+  printf 'zanos-freebsd: %s\n' "$1" >&2
+  if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_FREEBSD_IN_TERM:-0}" != 1 ] &&
+     command -v zenity >/dev/null 2>&1; then
+    zenity --error --title="FreeBSD" --text="$1" 2>/dev/null
+  fi
+  exit 1
+}
+
+if [ ! -x "$ENGINE" ] || [ ! -f "$LOADER" ]; then
+  fail "The FreeBSD layer is not installed in this image.
+Rebuild the image to add it."
+fi
+
+# Find a program in the FreeBSD base system. A name with a leading slash is
+# a FreeBSD path (for example /bin/ls); a plain name is looked up in the
+# FreeBSD system folders.
+find_program() {
+  local name="$1" dir
+  case "$name" in
+    /*) printf '%s\n' "$ROOT$name"; return 0 ;;
+    */*) return 1 ;;
+  esac
+  for dir in /bin /usr/bin /sbin /usr/sbin /usr/local/bin /usr/local/sbin /rescue; do
+    if [ -f "$ROOT$dir/$name" ] && [ -x "$ROOT$dir/$name" ]; then
+      printf '%s\n' "$ROOT$dir/$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Quote words for a shell command line.
+quote_cmd() {
+  local out="" a
+  for a in "$@"; do out="$out $(printf '%q' "$a")"; done
+  printf '%s' "${out# }"
+}
+
+# Run a command line in a terminal window, so its output stays on the screen.
+# The terminal runs a small script file. With a command string, xfce4-terminal
+# starts the FreeBSD shell without terminal input, and the shell closes at once.
+run_in_terminal() {
+  local title="$1" cmd="$2"
+  local script
+  script="$(mktemp /tmp/zanos-freebsd-term.XXXXXX.sh)" ||
+    fail "Could not make a start script in /tmp."
+  {
+    printf '#!/bin/bash\n'
+    printf 'echo "ZanOS FreeBSD"\n'
+    printf 'echo\n'
+    printf '%s\n' "$cmd"
+    printf 'rc=$?\n'
+    printf 'rm -f -- %q\n' "$script"
+    printf 'echo\n'
+    printf 'echo "Closed (exit $rc)."\n'
+  } > "$script"
+  chmod 755 "$script"
+  export ZANOS_FREEBSD_IN_TERM=1
+  exec xfce4-terminal --title="$title" --geometry=100x30 --hold \
+    --command="$script"
+}
+
+# Interactive FreeBSD console. The FreeBSD sh does not work on a terminal
+# in this layer (terminal input and job control), so read each line here and
+# run it with a non-interactive FreeBSD shell.
+freebsd_console() {
+  local line
+  if [ -t 0 ]; then
+    echo "ZanOS FreeBSD console (FreeBSD 14.4 base, bsdulator layer)"
+    echo "Type a FreeBSD command, or exit. Each line runs in a new FreeBSD shell."
+    echo "Try: uname -a   ls /   echo hi | tr a-z A-Z"
+    echo
+  fi
+  while :; do
+    if [ -t 0 ]; then
+      IFS= read -r -e -p "freebsd> " line || break
+    else
+      IFS= read -r line || break
+    fi
+    case "$line" in
+      "") continue ;;
+      exit|logout) break ;;
+    esac
+    "$ENGINE" -r "$ROOT" "$LOADER" "$ROOT/bin/sh" -c "$line"
+  done
+  if [ -t 0 ]; then echo; fi
+}
+
+# Start a FreeBSD program file. The FreeBSD loader is needed for dynamic
+# programs; static programs (such as /rescue) start directly.
+# Prints the kind of file: dynamic, static or none.
+elf_kind() {
+  python3 - "$1" <<'PY'
+import struct
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, "rb") as f:
+        head = f.read(64)
+        if len(head) < 64 or head[:4] != b"\x7fELF" or head[5] != 1:
+            print("none"); raise SystemExit
+        machine = struct.unpack_from("<H", head, 18)[0]
+        if head[4] != 2 or machine != 0x3e or head[7] != 9:
+            print("none"); raise SystemExit
+        phoff, = struct.unpack_from("<Q", head, 32)
+        phentsize, phnum = struct.unpack_from("<HH", head, 54)
+        f.seek(phoff)
+        data = f.read(phentsize * phnum)
+        for i in range(phnum):
+            off = i * phentsize
+            if len(data) < off + 4:
+                break
+            p_type, = struct.unpack_from("<I", data, off)
+            if p_type == 3:  # PT_INTERP: needs the FreeBSD dynamic loader
+                print("dynamic"); raise SystemExit
+        print("static")
+except OSError:
+    print("none")
+PY
+}
+
+start_program() {
+  local path="$1"; shift
+  if [ ! -f "$path" ]; then
+    fail "No such file: $path"
+  fi
+  local kind
+  kind="$(elf_kind "$path")"
+  case "$kind" in
+    dynamic) exec "$ENGINE" -r "$ROOT" "$LOADER" "$path" "$@" ;;
+    static)  exec "$ENGINE" -r "$ROOT" "$path" "$@" ;;
+    *) fail "This is not a FreeBSD program:
+$path
+
+A FreeBSD program is an x86-64 ELF file with the FreeBSD OS type." ;;
+  esac
+}
+
+case "${1:-}" in
+  "" )
+    # FreeBSD console.
+    if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_FREEBSD_IN_TERM:-0}" != 1 ] &&
+       command -v xfce4-terminal >/dev/null 2>&1; then
+      run_in_terminal "FreeBSD (ZanOS)" "/usr/local/bin/zanos-freebsd"
+    fi
+    freebsd_console
+    ;;
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  --program)
+    shift
+    path="${1:-}"
+    if [ -z "$path" ]; then
+      path="$(zenity --file-selection --title="Pick a FreeBSD program" 2>/dev/null)" || exit 1
+      [ -n "$path" ] || exit 1
+    else
+      shift
+    fi
+    if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_FREEBSD_IN_TERM:-0}" != 1 ] &&
+       command -v xfce4-terminal >/dev/null 2>&1; then
+      run_in_terminal "FreeBSD - $(basename "$path")" \
+        "$(quote_cmd /usr/local/bin/zanos-freebsd --program "$path" "$@")"
+    fi
+    start_program "$path" "$@"
+    ;;
+  --*)
+    fail "Unknown option: $1
+Try: zanos-freebsd --help"
+    ;;
+  *)
+    name="$1"; shift
+    if ! program="$(find_program "$name")" || [ ! -x "$program" ]; then
+      fail "No FreeBSD program named $name in the FreeBSD base system."
+    fi
+    if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_FREEBSD_IN_TERM:-0}" != 1 ] &&
+       command -v xfce4-terminal >/dev/null 2>&1; then
+      run_in_terminal "FreeBSD - $name" "$(quote_cmd /usr/local/bin/zanos-freebsd "$name" "$@")"
+    fi
+    case "$program" in
+      "$ROOT"/rescue/*) exec "$ENGINE" -r "$ROOT" "$program" "$@" ;;
+      *) exec "$ENGINE" -r "$ROOT" "$LOADER" "$program" "$@" ;;
+    esac
+    ;;
+esac

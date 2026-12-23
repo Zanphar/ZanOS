@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Run a macOS App
+Comment=Start a macOS app (.app) with Darling
+Exec=zanos-darwin --app %f
+Icon=applications-utilities
+Terminal=false
+Categories=System;Utility;
+Keywords=macOS;Darwin;Darling;app;program;

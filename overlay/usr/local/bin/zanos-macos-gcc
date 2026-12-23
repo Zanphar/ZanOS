@@ -1,0 +1,22 @@
+#!/bin/bash
+# ZanOS macOS compiler - build a C program for macOS.
+# Uses the Zig compiler in /opt/zig, which includes macOS headers and a Mach-O
+# linker, so no Apple SDK is needed. The program is made for Intel (x86-64)
+# Macs. Put --arm64 first to make an Apple Silicon (arm64) program.
+#
+#   zanos-macos-gcc hello.c -o hello
+#   zanos-macos-gcc --arm64 hello.c -o hello
+set -u
+ZIG=/opt/zig/zig
+if [ ! -x "$ZIG" ]; then
+  echo "zanos-macos-gcc: the macOS compiler is not installed in this image." >&2
+  exit 1
+fi
+target=x86_64-macos
+case "${1:-}" in
+  --arm64) target=aarch64-macos; shift ;;
+  --help|-h)
+    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0 ;;
+esac
+exec "$ZIG" cc -target "$target" "$@"

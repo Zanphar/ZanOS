@@ -1,0 +1,30 @@
+#!/bin/sh
+# Start the Android layer (Waydroid) on ZanOS.
+# Waydroid runs Android in a container and needs a Wayland session.
+# ZanOS uses X11, so we start a nested Wayland compositor (cage) for it.
+
+set -e
+
+# Load the binder kernel module if it is available.
+if [ -f /lib/modules/$(uname -r)/kernel/drivers/android/binder_linux.ko* ]; then
+    modprobe binder_linux 2>/dev/null || true
+fi
+
+# Make sure the binder device node exists (legacy, for kernels without binderfs).
+if [ ! -e /dev/binder ] && [ -e /dev/binderfs/binder ]; then
+    ln -s /dev/binderfs/binder /dev/binder 2>/dev/null || true
+fi
+
+# Initialize Waydroid on first use (downloads the Android image; needs network).
+if [ ! -d /var/lib/waydroid/images ] || [ -z "$(ls /var/lib/waydroid/images 2>/dev/null)" ]; then
+    zenity --info --title="Android (Waydroid)" --text="Android is not set up yet. This will download the Android system image (about 1 GB). Press OK to continue." 2>/dev/null || true
+    waydroid init || exit 1
+fi
+
+# Start Waydroid inside a nested Wayland compositor so it works on X11.
+if command -v cage >/dev/null 2>&1; then
+    exec cage -- waydroid show-full-ui
+else
+    exec waydroid show-full-ui
+fi
+EOF

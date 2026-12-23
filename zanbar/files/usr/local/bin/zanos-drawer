@@ -1,0 +1,190 @@
+#!/usr/bin/python3
+# ZanOS App Drawer - a full screen grid of the installed programs.
+#
+# Open it from the App Drawer button in the dock or the grid button on the
+# top bar. Type to search. Escape closes it. Click a program to start it.
+import glob
+import os
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+CSS = b"""
+window.zdawer {
+  background-color: rgba(16, 16, 22, 0.93);
+}
+entry.zdawer-search {
+  background-color: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  color: #ffffff;
+  padding: 10px 18px;
+  font-size: 17px;
+}
+button.zdawer-tile {
+  background: transparent;
+  border: none;
+  border-radius: 16px;
+  padding: 10px 6px;
+}
+button.zdawer-tile:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+label.zdawer-name {
+  color: #f2f2f5;
+  font-size: 12px;
+}
+"""
+
+
+def load_apps():
+    """Return (name, DesktopAppInfo) for every program that should be shown."""
+    found = {}
+    folders = ["/usr/share/applications", "/usr/local/share/applications",
+               os.path.expanduser("~/.local/share/applications")]
+    for folder in folders:
+        for path in sorted(glob.glob(os.path.join(folder, "*.desktop"))):
+            try:
+                info = Gio.DesktopAppInfo.new_from_filename(path)
+            except Exception:
+                continue
+            if not info:
+                continue
+            try:
+                if info.get_nodisplay() or info.get_is_hidden():
+                    continue
+            except Exception:
+                pass
+            if not info.get_commandline():
+                continue
+            # Settings windows are not programs; keep them out of the grid.
+            categories = info.get_categories() or ""
+            if "Settings" in categories or "XfceSettingsDialog" in categories:
+                continue
+            name = info.get_display_name() or info.get_name()
+            if not name or name in found:
+                continue
+            found[name] = info
+    return sorted(found.items(), key=lambda item: item[0].lower())
+
+
+class Drawer(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_title("ZanOS App Drawer")
+        self.set_name("zdawer")
+        self.get_style_context().add_class("zdawer")
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+
+        screen = Gdk.Screen.get_default()
+        # Fill the screen like the macOS Launchpad. The default size also
+        # helps when no window manager is running.
+        self.set_default_size(screen.get_width(), screen.get_height())
+        self.maximize()
+        self.fullscreen()
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=22)
+        outer.set_border_width(60)
+        self.add(outer)
+
+        self.search = Gtk.Entry()
+        self.search.get_style_context().add_class("zdawer-search")
+        self.search.set_placeholder_text("Search programs")
+        self.search.set_halign(Gtk.Align.CENTER)
+        self.search.set_width_chars(44)
+        self.search.connect("changed", self.on_search)
+        self.search.connect("activate", self.on_activate)
+        outer.pack_start(self.search, False, False, 0)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        outer.pack_start(scroller, True, True, 0)
+
+        self.flow = Gtk.FlowBox()
+        self.flow.set_valign(Gtk.Align.START)
+        self.flow.set_max_children_per_line(7)
+        self.flow.set_min_children_per_line(7)
+        self.flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.flow.set_row_spacing(8)
+        self.flow.set_column_spacing(8)
+        scroller.add(self.flow)
+
+        self.tiles = []
+        for name, info in load_apps():
+            self.flow.add(self.make_tile(name, info))
+
+        self.connect("key-press-event", self.on_key)
+        self.show_all()
+        self.search.grab_focus()
+
+    def make_tile(self, name, info):
+        button = Gtk.Button()
+        button.get_style_context().add_class("zdawer-tile")
+        button.set_size_request(120, 104)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        image = Gtk.Image()
+        icon = info.get_icon()
+        if icon is not None:
+            image.set_from_gicon(icon, Gtk.IconSize.DIALOG)
+        else:
+            image.set_from_icon_name("application-x-executable", Gtk.IconSize.DIALOG)
+        image.set_pixel_size(56)
+        box.pack_start(image, False, False, 0)
+        label = Gtk.Label(label=name)
+        label.get_style_context().add_class("zdawer-name")
+        label.set_ellipsize(3)  # Pango.EllipsizeMode.END
+        label.set_max_width_chars(14)
+        box.pack_start(label, False, False, 0)
+        button.add(box)
+        button.connect("clicked", lambda _b: self.launch(info))
+        button.zdawer_name = name.lower()
+        self.tiles.append(button)
+        return button
+
+    def on_search(self, entry):
+        text = entry.get_text().strip().lower()
+        for tile in self.tiles:
+            tile.set_visible(text in tile.zdawer_name)
+
+    def visible_tiles(self):
+        return [t for t in self.tiles if t.get_visible()]
+
+    def on_activate(self, _entry):
+        shown = self.visible_tiles()
+        if shown:
+            for name, info in load_apps():
+                if name.lower() == shown[0].zdawer_name:
+                    self.launch(info)
+                    return
+
+    def launch(self, info):
+        try:
+            info.launch([], None)
+        except Exception as error:
+            print("could not start:", error, flush=True)
+        Gtk.main_quit()
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        return False
+
+
+def main():
+    drawer = Drawer()
+    drawer.connect("destroy", Gtk.main_quit)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

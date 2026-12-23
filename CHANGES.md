@@ -1,0 +1,618 @@
+# ZanOS change log
+
+This file records every known change to ZanOS, newest first. It lists the
+completed changes and gives the rules for future changes and updates.
+
+## How to record a future change
+
+1. Put new work under **Unreleased** at the top, or under a new date section
+   when the work is finished.
+2. Use the date format `YYYY-MM-DD`. Use one bullet for each change.
+3. Say what changed and why. Name the files or folders that changed.
+4. When a change makes a new ISO, add these items to the entry:
+   - the new ISO SHA-256 hash, size and build date;
+   - the updates to `README.md`, `site/download.html`, `dist/*.sha256` and
+     `site/downloads/*.sha256`;
+   - the result of `tools/check-site-hashes.sh`.
+5. When a change makes a new Zubi package, record its new SHA-256 hash too. For
+   the source archive, record that its hash is in its `.sha256` file; the archive
+   contains this file, so a fixed hash here would go stale at once.
+6. Move the **Unreleased** items under the release date when the ISO is built.
+7. Keep this file in simple English. Do not delete old entries.
+8. The scripts keep the **Current artifacts (automatic)** block under
+   **Unreleased** in step with the ISO, the Zubi ZIP and the source archive.
+   `tools/update-changes.py` writes this block; `tools/make-zubi-zip.py`,
+   `distro.sh`, `distro.bat` and `tools/check-site-hashes.sh` run it. Do not
+   edit the block by hand. Still add the change bullets yourself for every
+   change, without waiting for a request.
+
+## Unreleased
+
+### Screenshots beside the Zubi and ZanBar download cards
+
+- Added a screenshot beside the "Install inside Windows (Zubi)" and "ZanBar (top bar for Xfce)" cards on `site/download.html` (`img/zubi.png` and `img/desktop.jpg`).
+
+### ZanBar available as a separate download
+
+- Packaged the ZanOS top bar on its own as `site/downloads/ZanBar.zip` (SHA-256 `798cf17b04f2a7ec223eb4b4bb9c0c458cebbc4ee90e1974ad450e02f553553c`): panel layout, the App Drawer program, the global-menu setup and install steps, plus `README.txt` and `install.sh`. Added `zanbar/` with these files and `tools/make-zanbar-zip.py` to build the ZIP. Added a download card on `site/download.html`. Added `ZanBar.zip` to `tools/check-site-hashes.sh`.
+
+### ZanBar (top panel) visibility and navigation
+
+- Made the Xfce top panel easier to see and use in `overlay/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml`: raised the panel height from 30 to 36, the icon size from 18 to 20, and the background opacity from about 72% to about 92%, so the bar stands out from the desktop. The ZanOS menu button now shows the word "Menu" next to its logo and opens a wider, taller menu. The App Drawer button now shows its "App Drawer" label. The whisker menu and app drawer open larger windows. No package or build script changes.
+
+### Zubi first start could not find /ZanOS/disks/root.disk on UEFI Secure Boot PCs
+
+- Fixed the Zubi first start on UEFI Secure Boot PCs. On the test PC (UEFI, Secure Boot on, ZanOS MOK enrolled) the firmware started `\EFI\ZanOS\shimx64.efi`, shim started `grubx64.efi`, and GRUB then showed `error: no such device: /ZanOS/disks/root.disk.` and `error: no such device: /ZanOS/winboot/install.cfg.` followed by the "ZanOS could not find /ZanOS/disks/root.disk on the Windows disk" message, so the first start never ran. The cause was GRUB 2.14: when UEFI Secure Boot is on, GRUB enters lockdown mode and its NTFS driver (`grub-core/fs/ntfs.c`) does not register its file system (`if (!grub_is_lockdown ())`). GRUB therefore could not read the Windows NTFS disk at all, and `/ZanOS/disks/root.disk`, `/ZanOS/winboot/install.cfg` and the install files all live on that disk. The "run chkdsk /f C:" text in the panic message was misleading; GRUB has no dirty-volume check. Added `zubi/boot/grub-2.14-ntfs-lockdown.patch` and changed `zubi/build-boot.sh` to build the UEFI core from the official GRUB 2.14 source (grub-2.14.tar.xz, SHA-256 `bc8d3c73535b8838d8c8e2654d73edc4e6ae8c8acdb45d5df5dc9a1547446d43`) with that patch, so the ntfs module always registers its file system as it did in older GRUB releases; the script still signs the core with the ZanOS MOK. The BIOS core continues to use the distribution i386-pc modules (BIOS GRUB does not use lockdown). Added the GRUB build packages to `host_deps` and `host_tools_present` in `build.sh`, copied the patch into the ISO `/zubi/boot` folder and the Zubi ZIP, and updated `zubi/boot/SOURCES.txt` and `zubi/README.txt`. Verified in a QEMU/OVMF Secure Boot VM (`OVMF_CODE_4M.secboot.fd`, vars with the ZanOS `MOK.cer` in `db`, Secure Boot on): the old core printed `error: no such device: /ZanOS/winboot/install.cfg.` with `lockdown=y`; the new core, run directly by the firmware with Secure Boot on, found the NTFS file and showed the `ZanOS - first start (install inside Windows)` menu (a test image with no kernel stopped at the missing `vmlinuz`, as expected). Rebuilt `zubi/boot/grubx64.efi` (960,128 bytes, SHA-256 `26c1afa0106d4b71ebebb8381c06fc236522dddae8f841454ee04da1c44a8de8`) and copied it to this PC's EFI System Partition (`\EFI\ZanOS\grubx64.efi`) and `C:\ZanOS\winboot\grubx64.efi` (SHA-256 matches). Rebuilt `ZanOS-1.1-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `e1ac83fb0e0772548a20b838e851ead39bba9c660346bc542066c07936aa8829`, 6,310,821,888 bytes (5.88 GiB), built 23 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`; rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17`) and `site/downloads/ZanOS-1.1-source.tar.gz` (SHA-256 `cdca8ce6b6efd8262a5019cc9b783665da20dba3efdb7302b7dcea72533a80c9`). `tools/check-site-hashes.sh` reports OK. The real first start on the test PC still needs a restart to confirm.
+
+### Zubi install errors on BitLocker-off systems and MOK staging
+
+- Fixed the short-lived error message during a Zubi install on a Windows system without BitLocker. On a PC where device encryption is prevented by policy (`PreventDeviceEncryption=1`), `manage-bde -status` reported that the volume could not be opened by BitLocker and `manage-bde -protectors -disable C: -rebootcount 2` returned `0x80070057` (the parameter is incorrect); Zubi printed that error text in the install window and log even though the install continued. `Install-ZanOS.exe` (`zubi/src/zanos-zubi.cpp`) now treats `PreventDeviceEncryption=1`, "not a valid BitLocker volume", "could not be opened by BitLocker" and "not encrypted" as BitLocker protection off, and skips the BitLocker suspend step. `StageMokEnrollment` now enables `SeSystemEnvironmentPrivilege` before it writes the `MokNew` and `MokAuth` EFI variables, because Windows needs that privilege to write EFI variables, and reports the exact reason in the install log if staging still fails. Rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe` with `bash zubi/build-zubi.sh`; the installer self-test passes. Rebuilt `ZanOS-1.1-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `a990d0996987d3fd79c3eebf915d66fe2bcea779be80e22d3d932c55399faf61`, 6,310,821,888 bytes (5.88 GiB), built 23 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`; rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `554199d39217e06d4dde220d6c98737ddcdca16c8f8108352b4e9ebf7b072c96`) and `site/downloads/ZanOS-1.1-source.tar.gz` (its SHA-256 is in its `.sha256` file). `tools/check-site-hashes.sh` reports OK.
+
+### MokManager in the ISO UEFI boot image and Secure Boot MOK staging check
+
+- Added MokManager (`mmx64.efi`) to the ISO UEFI El Torito boot image (`boot/grub/efi.img`), so shim can start MokManager on a Secure Boot start of the ISO when a Machine Owner Key is pending (`MokNew`). Added `update_efi_img()` to `build.sh` (project copy and WSL build host copy): when `boot/grub/efi.img` has no `mmx64.efi`, it rebuilds the image as an 8 MiB FAT12 image with `bootx64.efi`, `grubx64.efi`, `mmx64.efi` and `boot/grub/grub.cfg` with `mformat` and `mcopy`; added `mtools` (`mformat`, `mcopy`) to the host build tools. Removed the temporary `EFI/boot/mmx64.efi` test copy from the ISO folder. Updated the MokManager steps in `README.md`, `site/docs.html`, `site/download.html` and `zubi/README.txt` to match the observed screen: MokManager starts by itself ("Shim UEFI key management"), then Enroll MOK, Continue, Yes, password `1`, Reboot. Updated the ISO size in `README.md`, `site/download.html` and `site/index.html` to 5.88 GiB (6,310,821,888 bytes). Rebuilt `ZanOS-1.1-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `e87831cd40d4493319eeca296e2cf95b335496619a574b062189f4ed3ac989ba`, 6,310,821,888 bytes (5.88 GiB), built 23 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`; rebuilt `site/downloads/ZanOS-Zubi.zip` and `site/downloads/ZanOS-1.1-source.tar.gz` (its SHA-256 is in its `.sha256` file). Verified in a QEMU/OVMF Secure Boot VM (`-machine q35,smm=on`, `OVMF_CODE_4M.secboot.fd` with a copy of `OVMF_VARS_4M.ms.fd`): staged `MokNew` and `MokAuth` for the ZanOS `MOK.cer` from the initramfs root shell (`break=bottom`) and restarted with Secure Boot; MokManager appeared by itself ("Shim UEFI key management" / "Press any key to perform MOK management"), accepted the password `1` on "Enroll the key(s)?", the MokManager menu then showed `Reboot` without `Enroll MOK`, and the next Secure Boot start went straight to the GRUB menu with `MokList` holding the ZanOS certificate. The Windows guest path (`Install-ZanOS.exe` inside Windows) could not be run in this VM because no Windows guest is available. `tools/check-site-hashes.sh` reports OK.
+
+### Version 1.1 bump
+
+- Bumped the ZanOS version from 1.0 to 1.1 (Northern Lights) in the image, Zubi, docs, site and build scripts. Updated `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/zanos/welcome.html`, `overlay/usr/share/plymouth/themes/zanos/zanos.plymouth`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/applications/zanos-install.desktop`, `overlay/usr/local/sbin/zanos-zubi-update-grub`, `zubi/src/zanos-zubi.cpp`, `zubi/README.txt`, `zubi/_finish_rootdisk.sh`, `zubi/_make_installed_rootdisk.sh`, `assets/make-splash.py` and `assets/make-installer.py`, and regenerated `assets/boot-splash.png` and `assets/installer-welcome.png`. Updated `build.sh` (including the ISO volume label and boot titles, and a rewrite of old `ZanOS 1.0` titles so a reused build tree updates to 1.1), `README.md`, `LICENSE.md`, `packages.list`, `os-sources/README.txt`, `site/index.html`, `site/docs.html`, `site/download.html`, `AGENTS.md`, `distro.sh`, `distro.bat`, `boot-qemu.sh`, `tools/boot-splash.sh`, `tools/darling-cli-check.sh`, `tools/login-check.sh`, `tools/check-dist-iso.sh`, `tools/check-site-hashes.sh`, `tools/verify-iso.sh`, `tools/archive-modes.ps1` and `tools/update-changes.py`. Renamed the artifacts to `ZanOS-1.1-amd64-workstation-server.iso` and `ZanOS-1.1-source.tar.gz`. Updated the rootfs files and rebuilt `/boot/initrd.img-6.12.122` with the new boot splash. Rebuilt the Zubi programs with `bash zubi/build-zubi.sh`; the installer, uninstaller and resize self-tests pass, and the installer self-test reads the new ISO. Rebuilt `ZanOS-1.1-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `5eafaa374f0d25a3e705db5c669d3aa00dc6a90952776d9206812bcadf173bb5`, 6,179,346,432 bytes (5.75 GiB), built 22 Dec 2026; the ISO has no `MOK.key`, and its boot menus, `.disk/info`, `/etc/os-release` and `/etc/issue` say 1.1. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md`, `site/download.html` and `site/index.html`. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `34a5aae2c9d89c1a087935b6ec0ca604d9fa8d94446e18038faa477e1ff59661`) with the new `iso.sha256`, programs, boot files and README. Rebuilt the source archive `site/downloads/ZanOS-1.1-source.tar.gz` with `bash distro.sh`; its SHA-256 is in its `.sha256` file. `tools/check-site-hashes.sh` reports `SAME` for the ISO and its `.sha256` file and `OK` for the Zubi ZIP and the source archive.
+
+### TPM and BitLocker handling in the Zubi flow
+
+- Added TPM and BitLocker handling to the Zubi flow and a way to capture the exact error text. Zubi now sets `set tpm_fail_fatal=0` in `zubi/boot/wubildr.cfg`, `zubi/boot/install.cfg` and the GRUB menu that `overlay/usr/local/sbin/zanos-zubi-update-grub` writes, so a GRUB TPM measurement error does not stop the boot. Before it changes the boot entry, `Install-ZanOS.exe` checks BitLocker with `manage-bde -status`; if protection is on (or the status cannot be read), it runs `manage-bde -protectors -disable <drive> -rebootcount 2`, so Windows does not ask for a BitLocker recovery key after the boot order change, and Windows turns protection on again by itself after the next Windows starts. On a failed install the installer turns BitLocker protection back on. The installer writes `C:\ProgramData\ZanOS\zubi-install.log` and a diagnostics file `C:\ProgramData\ZanOS\zubi-diag.txt` (firmware, Secure Boot, `manage-bde -status`, `bcdedit /enum firmware`, `bcdedit /enum`, and the Zubi start logs), and `Install-ZanOS.exe --diagnose` writes the diagnostics file without changes. `overlay/etc/initramfs-tools/scripts/local-top/zz-zubi` now writes the boot log to `C:\ZanOS\zubi-boot.log`, and on an error writes the exact error text, `/proc/cmdline` and the last 200 `dmesg` lines to `C:\ZanOS\zubi-last-error.txt`. The root file system was missing `initramfs-tools`; installed it, rebuilt `/boot/initrd.img-6.12.122`, and added `initramfs-tools` to `packages.list`. Updated `zubi/README.txt`, `README.md`, `site/docs.html` and `site/download.html`. Rebuilt the Zubi programs with `bash zubi/build-zubi.sh`; the installer, uninstaller and resize self-tests pass. Rebuilt the Zubi boot files (`wubildr`, `grubx64.efi`) with the ZanOS MOK and rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `fd54ff5be14b0dc59f1d32fa1d65acb4c0af6a40ff7fae22698408c754727d63`, 6,173,282,304 bytes (5.75 GiB), built 22 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `506f1b3a15aafb04ce32a43eee9c3593cc9c80f1941680618bce82d1b501e1e4`, 2,893,761 bytes). `tools/check-site-hashes.sh` reports `SAME` for the ISO and `OK` for the Zubi ZIP and source archive. Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` with `bash distro.sh` so it includes the new `build.sh`, `README.md`, docs, Zubi changes and `packages.list` change; its new SHA-256 is in `site/downloads/ZanOS-1.0-source.tar.gz.sha256` and on `site/download.html`.
+
+### Fix the Secure Boot start after the kernel rebuild
+
+- Signed the rebuilt kernel `vmlinuz-6.12.122` with the ZanOS Machine Owner Key (MOK). The kernel built for Android binderfs was not signed for Secure Boot, so with Secure Boot on the Zubi start stopped at the kernel signature check. Added `sign_kernel` to `build.sh`: `./build.sh pack` now signs each kernel in the root file system with the MOK (key path from `MOK_KEY`, default `/root/zanos-mok/MOK.key`) and checks it with `sbverify`. `write_iso` now removes `MOK.key` and `MOK.pem` from the ISO folder before writing the image, so the private key is never shipped; an earlier build had left `MOK.key` in the ISO folder. Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `341cfb4c35b1710d48cf785eb4c58ebd6c3678a5f82f3db50742cf4013fedea9`, 6,088,384,512 bytes (5.67 GiB), built 22 Dec 2026. Removed old copies `vmlinuz-6.12.122+deb13-amd64` and `initrd.img-6.12.122+deb13-amd64` from the ISO `live/` folder (the boot menu does not use them). Updated `README.md`, `site/download.html`, `site/docs.html` and `zubi/README.txt` to say that GRUB and the kernel are signed with the ZanOS MOK. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `798c81f749f8ce606bda209cb5dc54e237cb3a027af8fd58650d01fb4de00f91`) with the new `iso.sha256` and `README.txt`. `tools/check-site-hashes.sh` reports `SAME` for the ISO and `OK` for the Zubi ZIP and source archive.
+
+### ISO rebuild with kernel binderfs for Waydroid
+
+- Rebuilt the Debian 13 kernel with `CONFIG_ANDROID_BINDER_IPC=y` and `CONFIG_ANDROID_BINDERFS=y` (the stock Debian kernel only enables binder IPC, not binderfs), installed the new `linux-image-6.12.122_6.12.122-4_amd64.deb` into the rootfs, and removed the kernel source tree and build dependencies. Updated `build.sh` `write_iso` to select the kernel whose config has `CONFIG_ANDROID_BINDERFS=y`. Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `be2a9c70d8c8f6603f873cf861a261af6e4611050192308eb5bc40625f802d0f`, 6,242,697,216 bytes (5.81 GiB), built 22 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`. `tools/check-site-hashes.sh` reports `SAME` for the ISO and `OK` for the Zubi ZIP and source archive.
+
+### Secure Boot keys on the ISO
+
+- `build.sh` `write_iso` now copies `zubi/boot/MOK.cer` and `/root/zanos-mok/MOK.crt` (if present) to the root of the ISO image, so the Secure Boot public certificate can be found and enrolled. The private key is not shipped.
+
+### ISO rebuild with Android packages
+
+- Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh rootfs` then `pack` so the Waydroid (Android) packages and the Secure Boot keys are included; new ISO SHA-256 `361b2d26ce6b7b8139eac6b4c40046b0ba9a83febf654afe84d8f3057683ab64`, 9,486,643,200 bytes (8.84 GiB), built 21 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`. `tools/check-site-hashes.sh` reports `SAME` for the ISO and `OK` for the Zubi ZIP and source archive.
+
+### Android support (Waydroid)
+
+- Added Android support to ZanOS through Waydroid, a container that runs a full Android system. Added `waydroid` (from trixie-backports), `cage`, `lxc` and the supporting packages to `packages.list`. Added the trixie-backports source to `overlay/etc/apt/sources.list`. Added `overlay/usr/local/bin/zanos-android` to start Waydroid inside a nested Wayland compositor (cage), since ZanOS uses X11, and `overlay/usr/share/applications/zanos-android.desktop` for the App Drawer. Added `overlay/etc/modules-load.d/zanos-android.conf` to load the `binder_linux` kernel module. Updated `README.md` to mention Android. Note: the Debian 13 kernel enables `CONFIG_ANDROID_BINDER_IPC` as a module but not `CONFIG_ANDROID_BINDERFS`; the kernel was rebuilt with both enabled (`CONFIG_ANDROID_BINDER_IPC=y`, `CONFIG_ANDROID_BINDERFS=y`) so Waydroid's binderfs is available.
+
+### Linux top menu bar (global application menu)
+
+- Added a macOS-style global application menu to the Xfce top panel in ZanOS, porting the ZanBar idea to Linux. The top bar now shows the focused program's menus (File, Edit, View and so on) through `xfce4-appmenu-plugin`, with `appmenu-gtk3-module` and `appmenu-registrar` exporting GTK application menus. Added both packages to `packages.list`. Updated `overlay/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml` to place the AppMenu plugin in the top panel between the app drawer and the window list. Added `overlay/etc/environment` with `GTK_MODULES="appmenu-gtk-module"` so GTK menus are exported, and `overlay/usr/local/bin/zanos-appmenu-setup` (run from `overlay/etc/xdg/autostart/zanos-appmenu.desktop`) to set `/Gtk/ShellShowsMenubar`, `/Gtk/ShellShowsAppmenu` and `/Gtk/Modules` in Xfce xsettings. Updated `README.md` to mention the global menu. Extended the global menu to more programs: added `libdbusmenu-glib4` and `libdbusmenu-gtk3-4` to `packages.list` so Electron programs can export their menus (Electron uses its built-in global menu support when the D-Bus menu library is present). Qt programs are not covered, because Debian 13 does not package `appmenu-qt5`; they keep in-window menus. Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh rootfs` then `pack` so the global menu packages are installed, using zstd level 15 for the squashfs; new ISO SHA-256 `fff5b94fcff9a7694177378a4ed767d0d7ef34b2683968dcd9cbc835a856592d`, 6,678,927,360 bytes (6.22 GiB), built 21 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`.
+
+### Automatic rebuild and signing of grubx64.efi
+
+- Updated `zubi/build-boot.sh` so it builds `grubx64.efi` with the SBAT data from `zubi/boot/sbat.csv`, signs it with the ZanOS Machine Owner Key using `sbsign`, and checks the signature with `sbverify`. The script stops if the key or the signing tools are missing. The MOK private key stays outside the source tree: set `MOK_KEY` to its path (default `/root/zanos-mok/MOK.key`); the matching certificate is `zubi/boot/MOK.cer`, converted to PEM for `sbsign`. Updated `build.sh` (project and WSL host) with a new `boot` step (`./build.sh boot`) that runs `zubi/build-boot.sh`, made every `./build.sh pack` run it before it writes the ISO, and added `grub-pc-bin`, `grub-efi-amd64-bin`, `sbsigntool` and `openssl` to the host build tools. Updated `zubi/boot/SOURCES.txt`, `zubi/README.txt` and `README.md`. Rebuilt `zubi/boot/grubx64.efi` with the new step; new SHA-256 `2327e88732d47d3509437adc069088e19e4f1739dfac754b9eec828368e0705a`, signed with the ZanOS MOK; `sbverify` reports OK and the `.sbat` section is present. Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`, which ran the new boot step; new ISO SHA-256 `3f64c497d8f4f4dfeee2fed07e3ed05bc563633a76cc4218e9228a81fb05f7db`, 6,586,675,200 bytes (6.13 GiB), built 21 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256`, `README.md` and `site/download.html`. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `94d133b907bf0079c91b3a09ea35601a5773d13d2c22eeed0d9c402dc2e5ba63`) and `site/downloads/ZanOS-1.0-source.tar.gz` (hash in its `.sha256` file). `tools/check-site-hashes.sh` reports OK.
+
+### Fix Secure Boot red screen (signed shim, SBAT GRUB, new MOK)
+
+- Fixed the Secure Boot boot chain in `zubi/boot/`. The old `shimx64.efi` was the unsigned copy from the Ubuntu `shim-signed` package, so the firmware rejected it with a red Security Violation screen and started Windows again. The custom `grubx64.efi` also had no `.sbat` section, which shim 15.4 and later rejects. Replaced `zubi/boot/shimx64.efi` with the signed Debian 13 shim (`shim-signed` 1.51~1+deb13u1+16.1-2~deb13u1, signed by Microsoft UEFI CA 2011 and 2023) and `zubi/boot/mmx64.efi` with the Debian-signed MokManager from `shim-helpers-amd64-signed` 1+16.1+2~deb13u1. The Debian shim trusts the Debian Secure Boot CA, so it trusts the Debian-signed ZanOS kernel and modules (also after kernel updates). Added `zubi/boot/sbat.csv` with the GRUB 2.14 SBAT metadata, updated `zubi/build-boot.sh` to pass `-s sbat.csv` to `grub-mkimage`, rebuilt `grubx64.efi`, generated a new ZanOS Machine Owner Key and signed `grubx64.efi` with `sbsign`. Updated `zubi/boot/MOK.cer` and `zubi/boot/SOURCES.txt`. The new MOK private key is kept outside the source tree at `/root/zanos-mok/MOK.key` on the WSL build host. Existing Zubi installs must enrol the new `MOK.cer` once on the blue MokManager screen; fresh installs enrol it on the first start. Updated `build.sh` (project and WSL host) to copy `sbat.csv` to the ISO's `zubi/boot/`, updated `tools/make-zubi-zip.py` to ship `sbat.csv`, and updated `README.md`, `zubi/README.txt`, `site/docs.html`, `site/download.html` and `LICENSE.md` with the boot chain and the blue-screen enrolment steps. Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `8770099bc304a6f7278b9fe8d7056dc8482bf391e1bad128581b207fdee08fd1`, 6,586,675,200 bytes (6.13 GiB), built 21 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `README.md`, `site/download.html` and `zubi/iso.sha256`. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `4c7e5ea8b74bcb48fbadf7612eab0e336e880ac3faeacb53b5d2c1378fe82011`). Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` with `bash distro.sh`; its SHA-256 is in its `.sha256` file. Checked the signatures with `sbverify`: shim signed by Microsoft UEFI CA 2011 and 2023, MokManager and kernel signed by Debian Secure Boot CA, GRUB signed with the ZanOS MOK and with the `.sbat` section. `tools/check-site-hashes.sh` reports OK. The real Secure Boot start on hardware must be tried by the user.
+
+### ISO rebuild with Secure Boot boot files in the ISO
+
+- Fixed `build.sh` (the project copy and the WSL host copy) to copy `shimx64.efi`, `mmx64.efi` and `MOK.cer` into the ISO's `zubi/boot/` folder. Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; the ISO now contains the Microsoft-signed shim, MokManager, MOK-signed GRUB and the MOK certificate. New ISO SHA-256 `2d4163fa48773a085e4c57f8984dcc6b616248f6a04f9dd849a0af7cee7ae1a2`, 6,586,675,200 bytes (6.13 GiB), built 21 Dec 2026. This ISO replaces the earlier rebuild (`d591f79238f26b70b351775d08eda9d3dfa35eae3f8c03e6f6945b84e03c08ba`), which lacked those boot files in its `zubi/boot/`. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `README.md` and `site/download.html`. Updated `zubi/iso.sha256` to the new hash and rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `304649875bbf6d39a16923460812a4000ae265834218653efef7d32d32d4b1c9`). Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` with `bash distro.sh` so it includes the fixed `build.sh` and the updated files; its SHA-256 is in its `.sha256` file. `tools/check-site-hashes.sh` reports OK.
+
+### ISO rebuild with Secure Boot shim
+
+- Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh all`, using the updated Zubi boot files (Microsoft-signed shim, MokManager, MOK-signed GRUB) and installer. New ISO SHA-256 `d591f79238f26b70b351775d08eda9d3dfa35eae3f8c03e6f6945b84e03c08ba`, 6,586,675,200 bytes (6.13 GiB). Copied it to `dist/` and `site/downloads/`; `tools/check-site-hashes.sh` reports OK.
+
+### Clean rebuild of all buildable artifacts
+
+- Rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe` with `bash zubi/build-zubi.sh`; both self-tests pass. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `9742025a261e184dd6d451f4f5fe9792f59448331a19d2b8044f7772edaf7856`) with `python3 tools/make-zubi-zip.py`. Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` (SHA-256 `cdcac8ab3bfc4774cbfebfd0e8b89e6769fab663cebdfd395bd66d02a279284e`) with `bash distro.sh`. `tools/check-site-hashes.sh` reports OK. The ISO was not rebuilt because that needs the Linux build host.
+
+### AMD and Intel compatibility
+
+- Added `amd64-microcode` and `intel-microcode` to `packages.list` so the image carries CPU microcode updates for both AMD and Intel processors.
+- Added `firmware-linux` and `firmware-linux-nonfree` to `packages.list` for AMD and Intel graphics and device firmware.
+- Added `all_video` to the BIOS GRUB module list in `zubi/build-boot.sh` so the Zubi boot menu works on a wider range of AMD and Intel graphics.
+
+### ISO rebuild for AMD and Intel compatibility
+
+- Rebuilt `ZanOS-1.0-amd64-workstation-server.iso` with the new microcode and firmware packages and the `all_video` GRUB change. New ISO SHA-256 `78f28d529d7bf33e1db379803fd8f6076792928caa73c501bc713c602142ac2d`, 6,586,675,200 bytes (6.13 GiB), built 20 Dec 2026. Updated `dist/*.sha256` and `site/downloads/*.sha256`. `tools/check-site-hashes.sh` reports OK. Updated the expected ISO SHA-256 in `zubi/src/zanos-zubi.cpp` to the new hash and rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `1160948fa4802f94e21959e6aa61da6e77700f2601ca07a9e8f38e3da02c9ad4`).
+
+### Check the ISO hash before install (sidecar)
+
+- `Install-ZanOS.exe` now reads the expected ISO SHA-256 from a sidecar file named `iso.sha256` next to the program instead of a value built into the program. This removes the hash cycle: the Zubi ZIP can be updated for a rebuilt ISO without rebuilding the installer. If the sidecar is missing, the hash check is skipped. Shipped `zubi/iso.sha256` with the current ISO hash. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip` (SHA-256 `cd3a44f7645071e915979c733b56949d83d620dc5c86274289ba3ff1471d77b0`).
+
+### Secure Boot support in Zubi
+
+- Removed the hard stop when Secure Boot is on in `zubi/src/zanos-zubi.cpp`: the installer now allows the install and tells the user to enrol the Machine Owner Key (MOK) on the first start. Updated `zubi/README.txt`, `README.md`, `site/download.html`, `site/docs.html` and the ZanOS man page to say Secure Boot can stay on. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip` (SHA-256 `83d63a78696c95f80752221253bc8d6dad8f26b8036bae392184db6436c4f3a3`). Note: the boot files are still unsigned in this tree; a fully signed build still needs a MOK signing step.
+
+### Secure Boot shim and MOK signing
+
+- Downloaded the Microsoft-signed `shimx64.efi` and `mmx64.efi` from the Ubuntu `shim-signed` package into `zubi/boot/`. Generated a ZanOS Machine Owner Key, signed `zubi/boot/grubx64.efi` with it using `signtool.exe`, and shipped `zubi/boot/MOK.cer`. Updated `zubi/src/zanos-zubi.cpp` so the UEFI install copies the shim, MokManager, signed GRUB and MOK certificate to `\EFI\ZanOS` and creates the firmware boot entry for `shimx64.efi`. Updated `tools/make-zubi-zip.py` and `zubi/README.txt`. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip` (SHA-256 `b114b46020f52213f8eab496c00fa1a22103a071d4a61a02028a3cc0557ddef0`).
+
+### Document the shipped iso.sha256 sidecar
+
+- Listed `iso.sha256` as a shipped Zubi file in `zubi/README.txt`, `README.md`, `site/download.html` and `site/docs.html`, and explained when the ISO hash check runs (install from an ISO file with a sidecar present) and when it is skipped (install from a disc, or no sidecar found). Added `iso.sha256` to the file list in `tools/make-zubi-zip.py` so the sidecar ships in `site/downloads/ZanOS-Zubi.zip`. Rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `200c4ac575647c5199795b35627d0e448ee2e09b0a00f5c909226386d9710626`).
+
+### Check the ISO hash before install
+
+- Made `Install-ZanOS.exe` check the SHA-256 of the ISO file before copying any files. It computes the hash of the ISO and compares it with the expected ZanOS 1.0 ISO hash, and fails early with a clear message if they do not match. Added the SHA-256 helper and linked `advapi32`. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip` (SHA-256 `e61dd40430ca42cd244e456d877f9e89d5f61df73f6c7b4bf112d81aff49a0dc`).
+
+### Verify resize growth on boot
+
+- Made `Resize-ZanOS.exe` able to check that a resize really took effect: added `--verify`, which reads `zubi.conf`, `resize.pending` and `resize.result` and reports whether `root.disk` and the file system grew. Added a resize self-test (`--selftest`) with checks for the new helpers. Updated `overlay/usr/local/sbin/zanos-zubi-grow` to record before/after device and file-system sizes in `/host/ZanOS/resize.result`, check that `resize2fs` succeeded, that `root.disk` reached the requested size, and that the file system grew, and to keep `resize.pending` when a check fails so the next boot retries. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip` (SHA-256 `e12004860ee1ae868fd1dcfb24ce6ccd0f27259b8749b7063daf582012667a41`).
+
+### Zubi window polish
+
+- Made the installer, uninstaller and resize windows more professional and
+  appealing in `zubi/src/zanos-zubi.cpp`: added the program icon to the window
+  title bar and header, a taller header band with an accent stripe, a footer
+  band, and a version line in the installer header. The resize window now uses
+  the same header, footer and icon style, with a larger client area and a note
+  about file-system growth. Centered all three windows on screen. Rebuilt the
+  three programs and `site/downloads/ZanOS-Zubi.zip`
+  (SHA-256 `a8e98260a3ea7594570d3e91564364154f61cf7b914c479acaeaae81674e92de`).
+- Reviewed and cleaned up the GUI code in `zubi/src/zanos-zubi.cpp`: cached the
+  program icon instead of loading it on every paint, replaced repeated brush
+  creation with a small fill helper, removed the unneeded white-brush globals,
+  centered windows on the nearest monitor, and shared one window-class setup
+  helper for the three windows. Rebuilt the three programs and
+  `site/downloads/ZanOS-Zubi.zip`
+  (SHA-256 `d157a29b9f40ca64d7cdaf5363b2747ae936375697396e6ffe22f1a95ba3e6c6`).
+- Further cleaned `zubi/src/zanos-zubi.cpp`: removed duplicate window-handle globals and an unused finish-text handle, and made the resize window support Tab navigation with `IsDialogMessageW`. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip` (SHA-256 `e5c3f175fa2d76499741be00b1aa75707dec9b03b2fce5fc52b42355d42607cf`).
+
+### Zubi resize utility
+
+- Added `Resize-ZanOS.exe` to Zubi (`zubi/src/zanos-zubi.cpp`): a self-contained
+  Windows utility that grows the ZanOS disk. It enlarges `C:\ZanOS\disks\root.disk`,
+  updates `zubi.conf`, and writes `C:\ZanOS\resize.pending`. ZanOS grows its file
+  system on the next start via the new `zanos-zubi-grow` service. Added
+  `overlay/usr/local/sbin/zanos-zubi-grow` and its systemd unit, enabled in
+  `overlay/etc/initramfs-tools/scripts/local-top/zz-zubi`, and `build.sh` modes.
+  Rebuilt the Zubi programs and `site/downloads/ZanOS-Zubi.zip`
+  (SHA-256 `6d79c2224ebf44c2c80933b42bb98f6515309a4732dd0fb38709c2f26159934e`).
+
+### Install safety and rollback
+
+- Made `Install-ZanOS.exe` safer in `zubi/src/zanos-zubi.cpp`: it now uses an
+  install lock file (`ZanOS.install.lock`) to stop two installs at once, checks
+  for and removes a partial or interrupted previous install before starting,
+  saves install state (`install.state`) and writes `install.complete` only at
+  the end, and runs rollback on any failure. Rollback now finds ZanOS boot
+  entries even when the saved GUID is missing, and removes the lock and state
+  files. Rebuilt the three programs and `site/downloads/ZanOS-Zubi.zip`
+  (SHA-256 `30547a03a09ba60c16b7405b52db0b8ea84649ee392cdaabf5f0a4be2d823500`).
+
+### Safer resize
+
+- Made `Resize-ZanOS.exe` safer in `zubi/src/zanos-zubi.cpp`: it now uses a
+  lock file (`resize.lock`) to stop two resizes at once, reuses a stale lock
+  only when the old process is gone, checks free space before growing
+  `root.disk`, grows the disk with error checking and size verification, and
+  updates `zubi.conf` by writing a temp file and renaming it. The CLI path
+  (`--size-gb`) and the GUI now share this code. Rebuilt the three programs
+  and `site/downloads/ZanOS-Zubi.zip` (SHA-256
+  `591c0dedfc8f7a2358df973e62fbb793f4465a143388757a6b2dd26eb9af83f2`).
+
+### Disk size above 64 GB
+
+- Removed the 64 GB cap on the ZanOS disk in `zubi/src/zanos-zubi.cpp`: the
+  installer now accepts 20 GB or more, subject to free space on C:. The Disk
+  size page uses a number field instead of a fixed list. Updated the help text,
+  `zubi/README.txt`, `README.md` and `site/docs.html`. Rebuilt
+  `zubi/Install-ZanOS.exe` and `zubi/Uninstall-ZanOS.exe`, and rebuilt
+  `site/downloads/ZanOS-Zubi.zip` (SHA-256
+  `db5dd1bd94a8dc51e58b5f66f4f52b9368117e88dbceebc65351ad0881869e28`).
+  The ISO still ships the old programs; rebuild it to refresh them.
+
+### License file
+
+- Added `LICENSE.md`: lists the copyright and terms of the ZanOS project
+  files, the licenses of the 2,881 Debian packages and the extra layers in
+  the image (Darling, bsdulator, FreeBSD, Zig, Freebuff Desktop, VSCodium,
+  the WhiteSur themes and the Zubi GRUB boot files), where the full license
+  texts are, the full text of the BSDulator Source Available License 1.0,
+  and all 1,317 license expressions in the image's Debian copyright files.
+  Updated `CHANGES.md`.
+- `LICENSE.md` now ships with the artifacts: `build.sh` copies it to the ISO
+  top folder and the `zubi/` folder, `tools/make-zubi-zip.py` adds it to the
+  Zubi package as `ZanOS-Zubi/LICENSE.md`, and `zubi/README.txt` lists it.
+  Rebuilt the ISO, the Zubi ZIP and the source archive. New ISO:
+  `ZanOS-1.0-amd64-workstation-server.iso`, 6,586,675,200 bytes (6.13 GiB),
+  built 20 Dec 2026, SHA-256
+  `082d9bec1aa5cf1711e3fbd9ddff0c9755a349ba8ff91e35f16d95529c7e2107`.
+  New Zubi ZIP: `ZanOS-Zubi.zip`, 954,162 bytes (932 KB), SHA-256
+  `7a640232f1bc414e207b6e677b8c765f50540deb272857b4f2802e53710ace36`.
+  New source archive: `ZanOS-1.0-source.tar.gz`, 10,320,554,812 bytes
+  (9.61 GiB), SHA-256
+  `226764593424af7d89e9d58fb22ad126e9b55fd6b528d900852eed253d9dc919`.
+  Updated `README.md`, `site/download.html`, `dist/*.sha256` and
+  `site/downloads/*.sha256`. `tools/check-site-hashes.sh` reports `SAME` for
+  the ISO `.sha256` file, `OK` for the Zubi ZIP and the source archive, and
+  `DIFFER` for the ISO until the locked `dist/` ISO file is replaced with
+  `dist/ZanOS-1.0-amd64-workstation-server.iso.new`. Updated `CHANGES.md`.
+
+### Zubi first start on real hardware
+
+- Fixed `overlay/etc/initramfs-tools/scripts/local-top/zz-zubi`: `mount_host` and
+  `probe_mount` now fall back to ntfs-3g with `force,remove_hiberfile` when the
+  normal mount fails, so a Windows disk left hibernated by Fast Startup no
+  longer makes the first start drop to a busybox shell. The panic messages now
+  name Fast Startup / hibernation and `chkdsk` as the cause.
+- Rebuilt ISO: `ZanOS-1.0-amd64-workstation-server.iso`, 6,586,675,200 bytes
+  (6.13 GiB), built 20 Dec 2026, SHA-256
+  `56f91c37ad6d8bde0b21394bf4812c759a2a35576f70c204d4adbea4749fee12`.
+  This rebuild replaces the 19 Dec rebuild
+  (`8962448c97b1bd9eb5dc2359aef51569862cf243d38658a8043c86e27e1446d3`),
+  whose start image had a `dd ... status=progress` line that the busybox `dd`
+  in the start image rejects. That made the Zubi first start drop to a busybox
+  shell. The ISO now uses the tested `truncate` allocation again, and its
+  system image also has the fixed `zz-zubi` script and start image.
+  Updated `README.md`, `site/download.html`, `dist/*.sha256` and
+  `site/downloads/*.sha256`, and copied the new ISO to `site/downloads/` and
+  `dist/ZanOS-1.0-amd64-workstation-server.iso.new`. The old `dist/` ISO file
+  is still locked by a system filter in this session, so
+  `tools/check-site-hashes.sh` reports `SAME` for the `.sha256` file, `OK` for
+  the Zubi ZIP and source archive, and `DIFFER` for the ISO until `.new` is
+  renamed to `.iso` (or the computer is restarted).
+- Booted the rebuilt ISO in QEMU on the existing NTFS host image
+  (UUID `688FF8E50560FE7D`) with a serial console and ran the Zubi first-start
+  path from scratch: Zubi made `root.disk`, copied the system, started the
+  installed ZanOS, and reached `zanos login:` with no busybox shell.
+
+### Zubi first start reaches the login prompt
+
+- Fixed `overlay/etc/initramfs-tools/scripts/local-top/zz-zubi`: the `rsync`
+  step now keeps the `/dev`, `/proc`, `/sys`, `/run`, `/tmp`, `/media`,
+  `/mnt` and `/lost+found` directories (exclude `/*` instead of the whole
+  directory), so the installed system has the virtual file system mount points
+  and systemd can start; the first start no longer panics with
+  "Attempted to kill init".
+- Rebuilt the initramfs and the ISO with the fixed script. New ISO:
+  `ZanOS-1.0-amd64-workstation-server.iso`, 5,511,131,136 bytes,
+  SHA-256 `da1913d52dc4977022f9e0959f0904a175add202305b6abb64a201adc066e973`.
+- Updated `README.md`, `site/download.html`, `dist/ZanOS-1.0-amd64-workstation-server.iso`
+  and `site/downloads/ZanOS-1.0-amd64-workstation-server.iso` plus their
+  `.sha256` files. `tools/check-site-hashes.sh` passed.
+- Booted the new ISO in QEMU with a serial console and ran the Zubi first-start
+  path: `root.disk` was created as ext4 (label `ZanOS-Zubi`, 20 GB) and ZanOS
+  reached the `zos-test login:` prompt instead of a busybox shell.
+
+### Automatic CHANGES.md updates
+
+- Added `tools/update-changes.py`. It rewrites the **Current artifacts
+  (automatic)** block in `CHANGES.md` with the current ISO size, build date
+  and SHA-256, the Zubi ZIP size and SHA-256, and the source archive pointer.
+- `tools/make-zubi-zip.py`, `distro.sh`, `distro.bat` and
+  `tools/check-site-hashes.sh` now run the updater automatically after they
+  rebuild or check an artifact, so `CHANGES.md` stays in step with the files.
+- `tools/make-zubi-zip.py` now gives the ZIP folder entries a fixed timestamp,
+  so the same files always make the same ZIP SHA-256.
+- Added `AGENTS.md` with the rule that every change updates `CHANGES.md`
+  without a request, and updated the rules at the top of `CHANGES.md`.
+
+### Zubi modern setup and uninstall wizard
+
+- Replaced the plain Zubi log window with a modern installer and uninstall
+  utility in `zubi/src/zanos-zubi.cpp`: a wizard with Welcome, Account, Disk
+  size, ZanOS files, Progress and Finish pages, plus an Uninstall window with
+  Confirm, Progress and Finish pages. It uses themed Windows controls, one
+  shared program for both modes, inline checks on the account page, a
+  progress bar, and Restart now / Close buttons on the last page.
+- The ZanOS files page uses the ZanOS disc when present, then a ZanOS ISO
+  file, and has a Browse for ISO button.
+- Fixed the blank first window when the program starts without administrator
+  rights: the elevated copy now starts alone and the starter exits.
+- The uninstaller now also removes extra or stale "ZanOS 1.0" firmware boot
+  entries and resets the firmware boot timeout.
+- Updated `zubi/manifest.xml` (common controls v6), `zubi/build-zubi.sh`
+  (links comctl32 and comdlg32), `zubi/README.txt`, `README.md` and
+  `site/docs.html`.
+- Embedded distinct icons in the two programs: added `zubi/install.ico` and
+  `zubi/uninstall.ico`, added icon entries to `zubi/resource.rc`, and changed
+  `zubi/build-zubi.sh` to build `Install-ZanOS.exe` and `Uninstall-ZanOS.exe`
+  separately with `windres -D INSTALL_ICON` and `windres -D UNINSTALL_ICON`.
+  Rebuilt `site/downloads/ZanOS-Zubi.zip`: SHA-256
+  `90dd72d24f67f2517d168869364bccb4225db735174263fbafaceb32283a726e`.
+- Rebuilt the ISO so the start image carries the full `mke2fs`, `chroot` and
+  `blkid` programs under the `zanos-zubi-*` names: the first Zubi start script
+  now uses them instead of the busybox applets, so `mke2fs -t ext4` succeeds and
+  `root.disk` is made and filled instead of dropping to a busybox shell.
+  New ISO SHA-256: `387d8110bd6da26c5d32cff8c107b74ff91e27e44607ff6d366d94e2d1e13288`
+  (5,511,131,136 bytes, 5.13 GiB).
+- Simplified the worker thread and cross-thread UI updates in
+  `zubi/src/zanos-zubi.cpp`: `UiProgress` and `Out` now post `WM_ZUBI_PROGRESS`
+  and `WM_ZUBI_LOG` instead of using blocking `SendMessageW`, so the worker
+  no longer waits on the UI thread; the handlers free the posted strings.
+  Removed dead code in the wizard finish handler and switched both window
+  classes and the wizard body to a white background to avoid a black client
+  area in dark mode.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip`: SHA-256
+  `c11006166732ec9f6891924c909bba496a7f547e4adaf326f69e84edcfa0b977`.
+- Rebuilt the ISO with the new programs in its `zubi/` folder:
+  `ZanOS-1.0-amd64-workstation-server.iso`, built 19 Dec.
+  SHA-256: `91a3097125f201fb1598b6fb3cf4d470f6852c7f0aeaef4d1871e70325693608`.
+- Updated the ISO hash in `README.md`, `site/download.html`,
+  `dist/*.sha256` and `site/downloads/*.sha256`.
+- Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` with `bash distro.sh`; its
+  SHA-256 is in its `.sha256` file.
+- `tools/check-site-hashes.sh` passed: the site copies match `dist/`.
+
+- Fixed the source archive from `distro.bat`: Windows `tar.exe` stores every
+  file as `0666`, which made `./build.sh` and the other scripts fail after an
+  unpack on Linux. `distro.bat` now runs `tools/archive-modes.ps1` to set
+  `0755` on folders and program files and `0644` on the other files. Both
+  `distro.sh` and `distro.bat` package all source files (build scripts,
+  `packages.list`, `overlay/`, `patches/`, `assets/`, `zubi/`, `tools/`,
+  `shots/`, `site/` and `CHANGES.md`); they leave out `dist/`, `work/`,
+  `.freebuff/`, test screenshots and the files in `site/downloads/` except
+  `HOW-TO.txt`.
+- Documented `tools/archive-modes.ps1` in the checks table in `README.md`.
+- `distro.sh` and `distro.bat` now print every step: the files they copy,
+  leave out and remove, the list of source files and the count, the archive
+  size, the SHA-256 hash and the old and new hash on the download page.
+
+### Software sources in the archive
+
+- `distro.sh` and `distro.bat` now include `os-sources/`, the source code of
+  the software in the image:
+  - `os-sources/debian/` holds the Debian source packages for all 2672
+    installed packages, with the versions in the image: 1340 source packages,
+    4299 files, 8.6 GiB. They come from the Debian trixie, trixie-updates and
+    trixie-security pools and keep their pool paths.
+  - `os-sources/extra/` holds Darling v0.1.20260608 as 161 archives (the
+    main repository and its 160 submodules, in `extra/darling/`), bsdulator
+    5fab5df, the FreeBSD 14.4-RELEASE source, the Zig 0.17.1 source, Freebuff
+    Desktop v0.0.211, VSCodium 1.143.17232, VS Code 1.143.1 and the WhiteSur
+    GTK and icon themes. The software sources total 4468 files, 9.64 GiB.
+- Added `tools/os-sources.tsv` with the SHA-256 hash, size, path in
+  `os-sources/` and URL of each software source file.
+- Added `tools/get-os-sources.sh` and `tools/get-os-sources.ps1`. They
+  download missing or damaged files from `tools/os-sources.tsv` and check each
+  SHA-256 hash. The download scripts run them before they make the archive.
+- Rewrote `tools/archive-modes.ps1` to read and write the archive as a stream,
+  so the large source archive needs no large memory.
+- Updated `README.md`, `site/download.html`, `site/downloads/HOW-TO.txt` and
+  `os-sources/README.txt` to describe the software sources.
+- Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` with `bash distro.sh`
+  and `distro.bat`; the final archive is from `bash distro.sh`. Its SHA-256
+  is in `site/downloads/ZanOS-1.0-source.tar.gz.sha256`.
+
+<!-- artifacts:start -->
+<!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
+- **Current artifacts (automatic).**
+  - ZanOS ISO: `ZanOS-1.1-amd64-workstation-server.iso`, 6,310,821,888 bytes (5.88 GiB), built 23 Dec 2026, SHA-256 `e1ac83fb0e0772548a20b838e851ead39bba9c660346bc542066c07936aa8829`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,036 bytes (2853 KB), SHA-256 `5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17`.
+  - Source archive: `ZanOS-1.1-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.1-source.tar.gz.sha256`.
+<!-- artifacts:end -->
+
+## 2026-12-18
+
+### Zubi (ZanOS inside Windows)
+
+- Added the Windows installer and uninstaller in `zubi/`:
+  `Install-ZanOS.cmd`, `Install-ZanOS.ps1`, `Uninstall-ZanOS.cmd` and
+  `Uninstall-ZanOS.ps1`. It installs ZanOS in one sparse file,
+  `C:\ZanOS\disks\root.disk`, on the Windows NTFS disk. It adds a BIOS or UEFI
+  boot entry and does not make or change a partition.
+- Added the Zubi boot files in `zubi/boot/`: `wubildr`, `wubildr.mbr`,
+  `wubildr.cfg`, `wubildr-bootstrap.cfg`, `grubx64.efi`, `install.cfg` and
+  `SOURCES.txt`, plus `zubi/build-boot.sh` to build them again.
+- Added the first-boot and installed-boot scripts in `overlay/`:
+  - `etc/initramfs-tools/hooks/zz-zubi` copies the tools into the start image.
+  - `etc/initramfs-tools/scripts/local-top/zz-zubi` finds `/host`, mounts or
+    creates `root.disk` with ntfs-3g, falling back to ntfs3, copies the system
+    with rsync, makes the user, writes `grub.cfg` and writes the marker
+    `/etc/zanos-zubi-installed`.
+  - `etc/initramfs-tools/scripts/init-bottom/zz-zubi` finishes the mount switch
+    to the installed system.
+  - `usr/local/sbin/zanos-zubi-update-grub` and
+    `etc/kernel/postinst.d/zz-zanos-zubi` write the Zubi boot menu again after
+    a kernel update.
+- Added the shutdown fix for Zubi:
+  `usr/local/sbin/zanos-zubi-shutdown` runs `sync`, remounts `/` read-only, and
+  falls back to sysrq `u` if the remount fails. The unit
+  `etc/systemd/system/zanos-zubi-shutdown.service` runs it before systemd stops
+  ntfs-3g. The first-boot script enables the unit.
+- Updated `build.sh` to set safe modes for the new Zubi scripts, helper and
+  service in the image.
+- Added `zubi/README.txt` with the install steps, limits and common problems.
+- Published `site/downloads/ZanOS-Zubi.zip` and its `.sha256` file.
+  SHA-256: `931606717b035635c888df3bb37c83021b1ec1f0c12de262188fdd86f3e4aca5`
+  (rebuilt on 18 Dec with the size fix in its `README.txt`).
+- Updated `README.md` with the Zubi section.
+
+### Zubi ported to pure C++
+
+- Ported the Windows installer and uninstaller to pure self-contained C++
+  programs: `zubi/src/zanos-zubi.cpp` builds `Install-ZanOS.exe` and
+  `Uninstall-ZanOS.exe` with MinGW-w64. They use only the Windows API and the
+  C++ standard library, with no PowerShell or script runtime. The old
+  `Install-ZanOS.cmd`, `Install-ZanOS.ps1`, `Uninstall-ZanOS.cmd` and
+  `Uninstall-ZanOS.ps1` wrappers were removed from `zubi/`.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` from `zubi/`:
+  SHA-256: `15a2b127aeebf30eac0668f2c7c02fd5a3766648811cfc54c3a2fed004d00b9c`
+  (810,811 bytes, 792 KB). The ZIP now holds the C++ programs.
+- Rebuilt the ISO so the C++ programs ship in its `zubi/` folder:
+  `ZanOS-1.0-amd64-workstation-server.iso`, 5,801,951,232 bytes (5.4 GiB),
+  built 18 Dec 09:11.
+  SHA-256: `b74eec872b7ec06665da0ed01b1488077880668b509942cd0910b94e331a8595`.
+- Updated the ISO hash in `README.md`, `site/download.html`,
+  `dist/*.sha256` and `site/downloads/*.sha256`.
+- `tools/check-site-hashes.sh` passed: the site copies match `dist/`.
+
+### Build and downloads
+
+- Rebuilt the ISO with `./build.sh rootfs` and `./build.sh pack` in WSL:
+  `ZanOS-1.0-amd64-workstation-server.iso`, 5,801,951,232 bytes (5.4 GiB),
+  built 18 Dec 05:11.
+  SHA-256: `5070eff25e63074efaea76e609dcb03344cd651e6f04656398d2039b64abd4b0`.
+- Copied the new ISO to `dist/` and updated `dist/*.sha256` and
+  `site/downloads/*.sha256` with the new hash.
+- Updated the hash, size and date in `README.md` and `site/download.html`.
+- Rebuilt the source archive with `bash distro.sh`:
+  `site/downloads/ZanOS-1.0-source.tar.gz`. Its current SHA-256 is in
+  `site/downloads/ZanOS-1.0-source.tar.gz.sha256`.
+- `tools/check-site-hashes.sh` passed. The site copies match `dist/`.
+- Removed the temporary build files `/root/wi` and `/root/zanos-build/work`.
+
+### Download fixes
+
+- Replaced the old ISO in `site/downloads/` with the new ISO from `dist/`. The
+  old file was 6,580,224,000 bytes and did not match the hash file.
+- Extended `tools/check-site-hashes.sh` to compare the site ISO with the ISO in
+  `dist/`, and to check the source archive and Zubi archive against their hash
+  files. `--fix` now copies the image and its hash file from `dist/`.
+- Corrected the image size on the site, in `site/downloads/HOW-TO.txt` and in
+  `zubi/README.txt` from 6.1 GB to 5.4 GiB (5,801,951,232 bytes).
+- Corrected the Darling version on `site/index.html` to v0.1.20260608, which
+  matches `build.sh`.
+- Added a note in `site/docs.html` that the Darwin prefix is in `/run/zanos/darling`
+  on the live system and in `~/.darling` on an installed system.
+- Added the Zubi and source links to the footer of `site/index.html`.
+- Converted `zubi/Install-ZanOS.cmd` and `zubi/Uninstall-ZanOS.cmd` to CRLF line
+  endings.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` from `zubi/` so its `README.txt` has
+  the 5.4 GiB size and its files match the source folder. The new SHA-256 is
+  `931606717b035635c888df3bb37c83021b1ec1f0c12de262188fdd86f3e4aca5`; the download
+  page and the `.sha256` file have the new hash.
+- Added `CHANGES.md` to the README project folder table and updated the
+  `tools/check-site-hashes.sh` description in `README.md`.
+- Rebuilt the source archive with `bash distro.sh` so it includes `CHANGES.md`
+  and these fixes. The download page source hash is updated too.
+
+## 2026-12-23
+
+### System Upgrade (apt-get update and apt-get upgrade)
+
+- Made `zanos-upgrade-apply` prepare dpkg before it runs apt-get (`dpkg --configure -a`, `apt-get -f install`), create the apt list/archive directories, raise retries to 3, and set non-interactive needrestart/ucf options.
+
+## 2026-12-17
+
+### Zubi and upgrade work
+
+- Added `distro.sh` and `distro.bat`. They package the source as
+  `site/downloads/ZanOS-1.0-source.tar.gz` with its `.sha256` file and update
+  the hash on `site/download.html`.
+- Added the manual page `overlay/usr/share/man/man1/zanos.1` for `man zanos`.
+- Added **Upgrade ZanOS** for installed systems:
+  - `zanos-image-upgrade` and `zanos-image-upgrade-apply` in
+    `overlay/usr/local/bin/`.
+  - It copies system files, programs and the kernel from a newer live image,
+    keeps home folders, accounts, network settings and server data, saves the
+    old `/etc` and `/boot` in `/var/backups/zanos-upgrade-<date>`, and logs to
+    `/var/log/zanos-release-upgrade.log`.
+  - Added the **Upgrade ZanOS** desktop entry for the live desktop only.
+  - Updated `README.md` and the web site.
+- Fixed the login window to list the accounts made by the installer and by
+  **User Accounts**: LightDM reads `/etc/passwd` and `accounts-daemon` is
+  masked.
+- Fixed account creation and the root password in the installer.
+- Fixed **FTP** and **BIND** switches in **Server Setup**.
+- Changed the **File System** desktop icon to **Home**.
+- Removed the **Darwin (macOS)** and **FreeBSD** icons from the desktop. They
+  stay in the menu and the App Drawer.
+- Renamed the Calamares installer to **ZanOS Installer** and removed Debian
+  references from it. Removed the installer beep sounds.
+- Added `steam-installer` and the 32-bit Mesa packages
+  (`mesa-vulkan-drivers`, `libglx-mesa0:i386`, `libgl1-mesa-dri:i386`).
+- Added **VSCodium**, **Krita**, **OBS Studio** and **Freebuff Desktop**.
+- Added the **Windows** layer (Wine 10.0): `zanos-windows`, the **Windows**
+  console, **Run a Windows Program**, the `.exe` file association, and
+  `zanos-windows --config`.
+- Added the **User Accounts** app and `zanos-users-apply`.
+- Updated the web site text, "Workstation & Server Edition" name, copyright
+  line, screenshots, dates and package details.
+- Erased the test virtual machines and freed space. Compacted the WSL Ubuntu
+  virtual disk. Removed the empty `D:\Virtual Machines` folder.
+
+## 2026-12-16
+
+- Added **Server Setup** polish: a cleaner window with System, Light and Dark
+  themes.
+- Added **System Upgrade** for installed systems: `zanos-upgrade` and
+  `zanos-upgrade-apply`; it updates packages and the kernel, and keeps files
+  and settings. Fixed the window so its buttons stay above the dock at
+  1280x800. The cancel path was tested.
+- Added the dock **Trashcan** and kept it locked, so it cannot be moved,
+  removed or deleted. Moved it to the far right of the dock.
+- Added **zanos-plank** to start a fresh dock when it crashes or closes.
+- Added **App Drawer** buttons in the dock and on the top bar.
+- Changed the desktop to show only the system drive/hidden items, then named
+  the one folder icon **Home**.
+- Added **DMG Opener** (`zanos-dmg` with GUI and CLI) to list, extract and open
+  `.dmg` files and `.app` folders.
+- Added the **FreeBSD** layer: bsdulator built from source with
+  `patches/bsdulator-zanos.patch`, the FreeBSD 14.4-RELEASE base system in
+  `/opt/freebsd`, `zanos-freebsd`, **Run a FreeBSD Program** and the
+  **FreeBSD** console.
+- Added compilers for Linux, Windows and macOS: `gcc`, `g++`, `make`,
+  `cmake`, `pkg-config`, the `x86_64-w64-mingw32-` and `i686-w64-mingw32-`
+  compilers, and `zanos-macos-gcc` / `zanos-macos-g++` using Zig in
+  `/opt/zig` (with `--arm64` for Apple Silicon).
+- Added `mc`, `lynx` and `net-tools`.
+- Added `Fail2Ban` support and kept the server stack off until **Server Setup**
+  starts it.
+
+## 2026-12-15
+
+- Renamed "Aurora" to "Northern Lights" in the image, site, README and
+  screenshots. Checked the rebuilt ISO for old names.
+- Checked the new Northern Lights image in a VM: login screen and desktop
+  start.
+
+## 2026-12-14
+
+- Added **Server Setup**: enable or disable Apache, MariaDB/MySQL, pure-ftpd,
+  Sendmail, BIND and OpenSSH (client and server modes), with a theme switch and
+  a Fail2Ban status line. Added the **Server Setup** dock item.
+- Added **Darwin** to the login edition and renamed the image to
+  **Workstation & Server Edition**.
+- Added the **Fail2Ban** default setup and status timer for workstation and
+  server modes.
+- Made the **ZanOS Installer** work: brand folder, welcome picture and slides,
+  user and root password, remove the live user, short password allowed,
+  computer name defaults to `zanos`. The install icon is live-only.
+- Added the **Run a macOS App** action and the Thunar action for `.app` folders.
+- Fixed overlay modes in `build.sh` so no file in `/usr/local/bin` or
+  `/usr/share/applications` is world-writable.
+- Added the **Fail2Ban** status to Server Setup.
+- Tested Mac apps with a window and reworded the README and docs to say what
+  was tested, not a general rule.
+- Updated site wording and the copyright line.
+
+## 2026-12-13
+
+- Fixed the login window (LightDM greeter) and made the desktop open on the
+  same screen as the login window (virtual terminal 7).
+- Added the macOS-style top bar and the **App Drawer**.
+- Added the ZanOS **Plymouth** boot screen and fixed the black boot screen.
+- Added **Darling** (Mac/Darwin layer):
+  - pinned download hash and left out perl, ruby and python2 packages;
+  - kept the Darwin prefix on disk, using `/run` only on the live overlay;
+  - added trusted, executable desktop icons with a gvfs trust mark;
+  - added `zanos-darwin` and the **Darwin (macOS)** menu entry.
+- Made the desktop icons trusted with `zanos-trust-desktop`.
+- Removed the leftover browser version files from the project root.
+- Removed the one-off demo scripts. Moved the picture generators to `assets/`
+  (`make-splash.py`, `make-art.py`, `make-installer.py`).
+- Rebuilt the boot picture and updated the image and hash.
+- Added the static web site in `site/` and the single-source README/IMAGES
+  docs.
+- Fixed the site for phone and tablet widths and made its download folder
+  self-contained.
+- Added `tools/check-site-hashes.sh` to keep the `dist/` and site hashes equal.
+- Replaced Debian names with ZanOS names, rebuilt the image, and set the build
+  output name to match `dist/`.
+- Updated the build host packages and ran a full `./build.sh all` build; updated
+  the hash, size and date in the README and site.
+
+## 2026-12-12
+
+- Replaced the browser-only ZanOS mockup with a bootable Linux live image and
+  installer builder in `build.sh`.
+- Made `build.sh` resumable: kept the downloaded base ISO and the unpacked root
+  file system, and skipped steps that already succeeded.
+- Built the first ISO in WSL2 and fixed build errors.
+- Moved the required files and the ISO to `dist/`.
+- Fixed the wallpaper start script so it does not leave a black desktop by
+  restarting `xfdesktop` reliably.
+- Added the **ZanOS Installer** flow and tested an install in QEMU.
+- Added the trusted desktop icons, panel, dock, wallpaper and app drawer
+  layout for the Xfce desktop.

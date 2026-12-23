@@ -1,0 +1,629 @@
+#!/usr/bin/python3
+# Upgrade ZanOS - upgrade an installed ZanOS from this live image.
+#
+# Start a newer ZanOS image (USB stick or DVD). The window finds every
+# installed ZanOS on the disks. Pick one and press Upgrade ZanOS. The home
+# folders, accounts, network settings and server data stay. The system files
+# come from this image.
+#
+# The window runs as the normal user. The list and the upgrade go through
+# zanos-image-upgrade-apply, which runs as root through pkexec. On the live
+# system the account zanos can start it without a password.
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+APPLY = "/usr/local/bin/zanos-image-upgrade-apply"
+CMDLINE = "/proc/cmdline"
+OS_RELEASE = "/etc/os-release"
+
+CSS = b"""
+@define-color ziu_accent #7b52d3;
+@define-color ziu_ok #2f9e6e;
+@define-color ziu_warn #d18f00;
+@define-color ziu_err #d9534f;
+
+#ziu {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+label.ziu-title { font-size: 24px; font-weight: 800; color: @theme_fg_color; }
+label.ziu-sub { font-size: 13px; color: alpha(@theme_fg_color, 0.62); }
+label.ziu-sec {
+  font-size: 12px; font-weight: 700; color: alpha(@theme_fg_color, 0.55);
+}
+label.ziu-banner-title { font-size: 16px; font-weight: 700; }
+label.ziu-banner-sub { font-size: 12px; color: alpha(@theme_fg_color, 0.68); }
+label.ziu-note { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+label.ziu-note-ok { font-size: 12px; color: @ziu_ok; }
+label.ziu-note-warn { font-size: 12px; color: @ziu_warn; }
+label.ziu-note-err { font-size: 12px; color: @ziu_err; }
+label.ziu-dot-on { color: @ziu_ok; font-size: 11px; }
+label.ziu-dot-off { color: alpha(@theme_fg_color, 0.30); font-size: 11px; }
+label.ziu-dot-warn { color: @ziu_warn; font-size: 11px; }
+label.ziu-dot-err { color: @ziu_err; font-size: 11px; }
+label.ziu-row-title { font-size: 14px; font-weight: 700; }
+label.ziu-row-sub { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+
+box.ziu-banner {
+  background-color: alpha(@ziu_accent, 0.14);
+  border: 1px solid alpha(@ziu_accent, 0.38);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+box.ziu-card {
+  background-color: alpha(@theme_fg_color, 0.045);
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 14px;
+}
+list.ziu-list { background: transparent; }
+row.ziu-row { padding: 6px 8px; border-radius: 8px; }
+row.ziu-row:selected { background-color: alpha(@ziu_accent, 0.25); }
+textview.ziu-log, textview.ziu-log text {
+  background-color: transparent;
+  color: alpha(@theme_fg_color, 0.78);
+  font-size: 11px;
+}
+progressbar.ziu-progress trough {
+  min-height: 4px; border-radius: 4px;
+  background-color: alpha(@theme_fg_color, 0.10); border: none;
+}
+progressbar.ziu-progress progress {
+  min-height: 4px; border-radius: 4px;
+  background-color: @ziu_accent; border: none;
+}
+button.ziu-primary {
+  background-image: none;
+  background-color: @ziu_accent;
+  color: #ffffff;
+  border: 1px solid #8f66e6;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.ziu-primary:hover { background-color: #8a60e0; }
+button.ziu-primary:disabled {
+  background-color: alpha(@ziu_accent, 0.45);
+  border-color: transparent;
+  color: alpha(#ffffff, 0.75);
+}
+button.ziu-ghost {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.14);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.ziu-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.ziu-ghost:disabled {
+  color: alpha(@theme_fg_color, 0.40);
+  border-color: alpha(@theme_fg_color, 0.10);
+}
+"""
+
+
+def read_file(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def os_field(key):
+    for line in read_file(OS_RELEASE).splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1].strip().strip('"')
+    return ""
+
+
+def is_live():
+    try:
+        return "boot=live" in read_file(CMDLINE).split()
+    except Exception:
+        return False
+
+
+def last_line(output):
+    lines = [line.strip() for line in output.strip().splitlines()
+             if line.strip()]
+    return lines[-1] if lines else ""
+
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Upgrade ZanOS")
+        self.set_name("ziu")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_border_width(16)
+        self.set_default_size(720, 560)
+        self.alive = True
+        self.busy = False
+        self.live = is_live()
+        self.live_version = os_field("VERSION_ID") or "0"
+        self.live_pretty = os_field("PRETTY_NAME") or "ZanOS"
+        self.systems = []
+        self.selected = None
+        self.done = False
+        self._pulse_id = 0
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.add(outer)
+
+        # -- header -------------------------------------------------------
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label="Upgrade ZanOS", xalign=0)
+        title.get_style_context().add_class("ziu-title")
+        subtitle = Gtk.Label(
+            label="Upgrade an installed ZanOS from this image. Your files, "
+                  "accounts and settings stay.",
+            xalign=0)
+        subtitle.get_style_context().add_class("ziu-sub")
+        subtitle.set_line_wrap(True)
+        titles.pack_start(title, False, False, 0)
+        titles.pack_start(subtitle, False, False, 0)
+        header.pack_start(titles, True, True, 0)
+        outer.pack_start(header, False, False, 0)
+
+        # -- status banner ------------------------------------------------
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        banner.get_style_context().add_class("ziu-banner")
+        self.dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.dot.get_style_context().add_class("ziu-dot-off")
+        banner.pack_start(self.dot, False, False, 0)
+        banner_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.banner_title = Gtk.Label(label="", xalign=0)
+        self.banner_title.get_style_context().add_class("ziu-banner-title")
+        self.banner_sub = Gtk.Label(label="", xalign=0)
+        self.banner_sub.get_style_context().add_class("ziu-banner-sub")
+        self.banner_sub.set_line_wrap(True)
+        banner_box.pack_start(self.banner_title, False, False, 0)
+        banner_box.pack_start(self.banner_sub, False, False, 0)
+        banner.pack_start(banner_box, True, True, 0)
+        outer.pack_start(banner, False, False, 0)
+
+        # -- progress -----------------------------------------------------
+        self.progress = Gtk.ProgressBar()
+        self.progress.get_style_context().add_class("ziu-progress")
+        self.progress.set_no_show_all(True)
+        outer.pack_start(self.progress, False, False, 0)
+
+        # -- installed systems list --------------------------------------
+        self.list_section = Gtk.Label(label="INSTALLED ZANOS ON THIS COMPUTER", xalign=0)
+        self.list_section.get_style_context().add_class("ziu-sec")
+        outer.pack_start(self.list_section, False, False, 0)
+        list_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        list_card.get_style_context().add_class("ziu-card")
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(110)
+        scroller.set_max_content_height(170)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        self.listbox = Gtk.ListBox()
+        self.listbox.get_style_context().add_class("ziu-list")
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.connect("row-selected", self.on_row_selected)
+        scroller.add(self.listbox)
+        list_card.pack_start(scroller, True, True, 0)
+        outer.pack_start(list_card, False, False, 0)
+
+        # -- info card ----------------------------------------------------
+        self.info_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.info_card.get_style_context().add_class("ziu-card")
+        self.info_card.set_border_width(10)
+        info_title = Gtk.Label(label="WHAT STAYS", xalign=0)
+        info_title.get_style_context().add_class("ziu-sec")
+        self.info_text = Gtk.Label(
+            label="Your home folders, accounts and passwords, network "
+                  "connections, server data and logs stay. The ZanOS system "
+                  "files, programs and kernel come from this image.",
+            xalign=0)
+        self.info_text.get_style_context().add_class("ziu-sub")
+        self.info_text.set_line_wrap(True)
+        self.info_card.pack_start(info_title, False, False, 0)
+        self.info_card.pack_start(self.info_text, False, False, 0)
+        outer.pack_start(self.info_card, False, False, 0)
+
+        # -- log ----------------------------------------------------------
+        self.log_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.log_card.get_style_context().add_class("ziu-card")
+        log_scroller = Gtk.ScrolledWindow()
+        log_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        log_scroller.set_min_content_height(70)
+        log_scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        self.log = Gtk.TextView()
+        self.log.get_style_context().add_class("ziu-log")
+        self.log.set_editable(False)
+        self.log.set_cursor_visible(False)
+        self.log.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.log.set_left_margin(12)
+        self.log.set_right_margin(12)
+        self.log.set_top_margin(8)
+        self.log.set_bottom_margin(8)
+        self.log.set_monospace(True)
+        log_scroller.add(self.log)
+        self.log_card.pack_start(log_scroller, True, True, 0)
+        outer.pack_start(self.log_card, True, True, 0)
+
+        # -- note line ----------------------------------------------------
+        self.note = Gtk.Label(xalign=0)
+        self.note.get_style_context().add_class("ziu-note")
+        self.note.set_line_wrap(True)
+        outer.pack_start(self.note, False, False, 0)
+
+        # -- actions ------------------------------------------------------
+        self.actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.refresh_button = Gtk.Button(label="Check again")
+        self.refresh_button.get_style_context().add_class("ziu-ghost")
+        self.refresh_button.set_tooltip_text("Look for installed ZanOS systems again")
+        self.refresh_button.connect("clicked", self.on_refresh_clicked)
+        self.actions.pack_start(self.refresh_button, False, False, 0)
+
+        self.upgrade_button = Gtk.Button(label="Upgrade ZanOS")
+        self.upgrade_button.get_style_context().add_class("ziu-primary")
+        self.upgrade_button.set_tooltip_text("Upgrade the selected installed ZanOS")
+        self.upgrade_button.connect("clicked", lambda _b: self.confirm_upgrade())
+        self.actions.pack_end(self.upgrade_button, False, False, 0)
+        outer.pack_start(self.actions, False, False, 0)
+
+        if not self.live:
+            # On an installed system this window cannot change the running
+            # system. Explain the two upgrade ways.
+            for part in (self.list_section, list_card, self.info_card):
+                outer.remove(part)
+            self.set_banner("warn", "Start the newer ZanOS image",
+                            "This computer already runs ZanOS. To upgrade to "
+                            "a newer ZanOS version, start the newer ZanOS "
+                            "image (USB stick or DVD) and open Upgrade ZanOS.")
+            self.set_note("For package updates on the installed system, open "
+                          "System Upgrade. The live image does not change "
+                          "the running system.", "info")
+            self.upgrade_button.set_sensitive(False)
+            self.refresh_button.set_label("Open System Upgrade")
+            self.refresh_button.set_tooltip_text("Open System Upgrade for package updates")
+            self.append_log("The installed system is upgraded from a newer "
+                            "ZanOS image.\nPackage updates on this system: open "
+                            "System Upgrade.")
+
+        self.connect("destroy", self.on_destroy)
+        if not self.live:
+            self.set_busy(False)
+            self.show_all()
+            self.log_card.hide()
+        else:
+            self.show_all()
+            self.start_list()
+
+    # -- ui helpers -------------------------------------------------------
+    def on_destroy(self, _widget):
+        self.alive = False
+        if self._pulse_id:
+            GLib.source_remove(self._pulse_id)
+            self._pulse_id = 0
+        Gtk.main_quit()
+
+    def set_banner(self, dot_kind, title, sub):
+        context = self.dot.get_style_context()
+        for name in ("ziu-dot-on", "ziu-dot-off", "ziu-dot-warn", "ziu-dot-err"):
+            context.remove_class(name)
+        context.add_class("ziu-dot-" + dot_kind)
+        self.banner_title.set_text(title)
+        self.banner_sub.set_text(sub)
+
+    def set_note(self, text, kind="info"):
+        context = self.note.get_style_context()
+        for name in ("ziu-note", "ziu-note-ok", "ziu-note-warn", "ziu-note-err"):
+            context.remove_class(name)
+        context.add_class({"ok": "ziu-note-ok", "warn": "ziu-note-warn",
+                           "err": "ziu-note-err"}.get(kind, "ziu-note"))
+        self.note.set_text(text)
+
+    def clear_log(self):
+        self.log.get_buffer().set_text("")
+
+    def append_log(self, text):
+        if not text.endswith("\n"):
+            text += "\n"
+        buffer = self.log.get_buffer()
+        buffer.insert(buffer.get_end_iter(), text)
+        mark = buffer.create_mark(None, buffer.get_end_iter(), False)
+        self.log.scroll_mark_onscreen(mark)
+        buffer.delete_mark(mark)
+        return False
+
+    def set_busy(self, busy):
+        self.busy = busy
+        self.refresh_button.set_sensitive(not busy)
+        self.listbox.set_sensitive(not busy)
+        self.update_upgrade_button()
+        if busy:
+            self.progress.show()
+            self.progress.pulse()
+            if not self._pulse_id:
+                self._pulse_id = GLib.timeout_add(180, self._pulse)
+        else:
+            if self._pulse_id:
+                GLib.source_remove(self._pulse_id)
+                self._pulse_id = 0
+            self.progress.hide()
+
+    def _pulse(self):
+        if not self.alive or not self.busy:
+            self._pulse_id = 0
+            return False
+        self.progress.pulse()
+        return True
+
+    def update_upgrade_button(self):
+        if not self.live:
+            self.upgrade_button.set_sensitive(False)
+            return
+        allowed = (not self.busy and not self.done and
+                   self.selected is not None and
+                   self.selected.get("state") != "newer")
+        self.upgrade_button.set_sensitive(allowed)
+
+    def open_system_upgrade(self, _button):
+        try:
+            subprocess.Popen(["/usr/local/bin/zanos-upgrade"])
+        except OSError as error:
+            self.set_note("Could not open System Upgrade: %s" % error, "err")
+
+    def on_refresh_clicked(self, _button):
+        if self.live:
+            self.start_list()
+        else:
+            self.open_system_upgrade(_button)
+
+    # -- installed list ---------------------------------------------------
+    def start_list(self):
+        if self.busy or not self.live or not self.alive:
+            return
+        self.clear_log()
+        self.selected = None
+        self.done = False
+        self.systems = []
+        self.clear_rows()
+        self.set_banner("warn", "Looking for installed ZanOS\u2026",
+                        "Reading the disks on this computer.")
+        self.set_note("Only disks with an installed ZanOS system are listed. "
+                      "The live stick is not changed.", "info")
+        self.set_busy(True)
+        threading.Thread(target=self._list_worker, daemon=True).start()
+
+    def clear_rows(self):
+        for child in self.listbox.get_children():
+            self.listbox.remove(child)
+
+    def _list_worker(self):
+        try:
+            done = subprocess.run(
+                ["pkexec", APPLY, "--list"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, timeout=300)
+            code, output = done.returncode, done.stdout
+        except Exception as error:
+            code, output = 1, str(error)
+        GLib.idle_add(self._list_done, code, output)
+
+    def _list_done(self, code, output):
+        if not self.alive:
+            return False
+        self.clear_rows()
+        if code in (126, 127):
+            self.set_busy(False)
+            self.set_banner("warn", "Not allowed or cancelled",
+                            "The disks were not checked.")
+            self.set_note("The check was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+            return False
+        if code != 0:
+            self.set_busy(False)
+            self.set_banner("err", "Could not check the disks",
+                            "The installed systems could not be read.")
+            self.set_note(last_line(output) or
+                          "The check failed (code %s)." % code, "err")
+            return False
+
+        for line in output.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 5:
+                continue
+            dev, version, pretty, size, state = parts[:5]
+            if not dev.startswith("/dev/"):
+                continue
+            self.systems.append({"device": dev, "version": version,
+                                 "pretty": pretty, "size": size,
+                                 "state": state})
+            self.add_row(self.systems[-1])
+        self.set_busy(False)
+        if not self.systems:
+            self.set_banner("off", "No installed ZanOS found",
+                            "No disk on this computer has an installed ZanOS.")
+            self.set_note("Use ZanOS Installer to put ZanOS on a disk. Upgrade "
+                          "ZanOS changes a system that is already installed.",
+                          "info")
+            return False
+
+        first = self.listbox.get_row_at_index(0)
+        if first is not None:
+            self.listbox.select_row(first)
+        if len(self.systems) == 1:
+            self.set_banner("on", "Installed ZanOS found",
+                            "One installed system was found on this computer.")
+        else:
+            self.set_banner("on", "Installed ZanOS systems found",
+                            "%d installed systems were found. Pick one."
+                            % len(self.systems))
+        self.set_note("This image is %s. Pick an installed system, then press "
+                      "Upgrade ZanOS." % self.live_pretty, "info")
+        return False
+
+    def add_row(self, system):
+        row = Gtk.ListBoxRow()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.set_border_width(4)
+        title = Gtk.Label(label="%s  (%s)" % (system["pretty"],
+                                              system["device"]), xalign=0)
+        title.get_style_context().add_class("ziu-row-title")
+        if system["state"] == "older":
+            detail = ("ZanOS %s \u2192 %s \u00b7 %s \u00b7 Upgrade"
+                      % (system["version"], self.live_version, system["size"]))
+        elif system["state"] == "same":
+            detail = ("ZanOS %s \u00b7 %s \u00b7 Same version as this image "
+                      "\u00b7 restores the system files and keeps your files"
+                      % (system["version"], system["size"]))
+        else:
+            detail = ("ZanOS %s \u00b7 %s \u00b7 Newer than this image; use a "
+                      "newer image to upgrade it"
+                      % (system["version"], system["size"]))
+        sub = Gtk.Label(label=detail, xalign=0)
+        sub.get_style_context().add_class("ziu-row-sub")
+        sub.set_line_wrap(True)
+        box.pack_start(title, False, False, 0)
+        box.pack_start(sub, False, False, 0)
+        row.add(box)
+        row.show_all()
+        self.listbox.add(row)
+
+    def on_row_selected(self, _listbox, row):
+        self.selected = None
+        if row is not None:
+            index = row.get_index()
+            if 0 <= index < len(self.systems):
+                self.selected = self.systems[index]
+        if self.selected is not None and self.selected["state"] == "newer":
+            self.set_note("The installed system is newer than this image. "
+                          "Use a newer ZanOS image to upgrade it.", "warn")
+        elif self.selected is not None:
+            self.set_note("Press Upgrade ZanOS to use this image. Your files "
+                          "and accounts stay.", "info")
+        self.update_upgrade_button()
+
+    # -- upgrade ----------------------------------------------------------
+    def confirm_upgrade(self):
+        if self.busy or not self.live or self.selected is None:
+            return
+        if self.selected["state"] == "newer":
+            return
+        s = self.selected
+        if s["state"] == "same":
+            heading = "Restore the system files of ZanOS %s?" % s["version"]
+            body = ("This computer already has ZanOS %s on %s.\n\n"
+                    "The upgrade will put the system files from this image in "
+                    "place. Your home folders, accounts, passwords, network "
+                    "settings and server data stay." % (s["version"], s["device"]))
+        else:
+            heading = "Upgrade ZanOS %s to %s?" % (s["version"], self.live_version)
+            body = ("ZanOS %s on %s will be upgraded to %s from this image.\n\n"
+                    "Your home folders, accounts, passwords, network settings "
+                    "and server data stay." % (s["version"], s["device"],
+                                               self.live_version))
+        body += ("\n\nDo not turn off the computer during the upgrade. The old "
+                 "settings are saved on the installed system.")
+        dialog = Gtk.MessageDialog(
+            transient_for=self, modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE, text=heading)
+        dialog.set_title("Upgrade ZanOS")
+        dialog.format_secondary_text(body)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Upgrade ZanOS", 1)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        response = dialog.run()
+        dialog.destroy()
+        if response == 1:
+            self.start_upgrade()
+
+    def start_upgrade(self):
+        if self.busy or self.selected is None or not self.alive:
+            return
+        if self.selected["state"] == "newer":
+            return
+        self.clear_log()
+        self.set_banner("warn", "Upgrading ZanOS\u2026",
+                        "Copying the system files. Keep this window open.")
+        self.set_note("Do not turn off the computer. A password window appears "
+                      "if the system asks for one.", "info")
+        self.set_busy(True)
+        device = self.selected["device"]
+        threading.Thread(target=self._upgrade_worker, args=(device,),
+                         daemon=True).start()
+
+    def _upgrade_worker(self, device):
+        last = ""
+        try:
+            process = subprocess.Popen(
+                ["pkexec", APPLY, "--upgrade", device],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1)
+            for line in process.stdout:
+                if line.strip():
+                    last = line.strip()
+                GLib.idle_add(self.append_log, line)
+            code = process.wait()
+        except Exception as error:
+            code, last = 1, str(error)
+        GLib.idle_add(self._upgrade_done, code, last)
+
+    def _upgrade_done(self, code, last):
+        if not self.alive:
+            return False
+        self.set_busy(False)
+        if code == 0:
+            self.done = True
+            self.set_banner("on", "ZanOS is upgraded",
+                            "This computer now has ZanOS %s." % self.live_version)
+            self.set_note("Restart the computer and remove the stick. Your "
+                          "files and accounts stay.", "ok")
+            self.upgrade_button.set_sensitive(False)
+        elif code == 7:
+            self.set_banner("warn", "Upgrade finished with a warning",
+                            "The system files are upgraded, but the boot "
+                            "files need a check.")
+            self.set_note(last or "Read the messages above.", "warn")
+        elif code in (126, 127):
+            self.set_banner("warn", "Upgrade not allowed or cancelled",
+                            "The upgrade did not run.")
+            self.set_note("The upgrade was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+        elif code == 3:
+            self.set_banner("off", "Live system needed",
+                            "Start the newer ZanOS image to upgrade.")
+            self.set_note(last or "This is not the live system.", "warn")
+        else:
+            self.set_banner("err", "Upgrade stopped",
+                            "The upgrade ended with an error. Read the "
+                            "details above.")
+            self.set_note(last or "The upgrade failed (code %s)." % code, "err")
+        return False
+
+
+def main():
+    window = Window()
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

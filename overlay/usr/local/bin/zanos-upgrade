@@ -1,0 +1,497 @@
+#!/usr/bin/python3
+# ZanOS System Upgrade - upgrade the whole installed system in one action.
+#
+# The window runs as the normal user. The check and the upgrade both go
+# through zanos-upgrade-apply, and that helper runs as root through pkexec.
+# So the user sees one password prompt for the whole upgrade.
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+APPLY = "/usr/local/bin/zanos-upgrade-apply"
+CMDLINE = "/proc/cmdline"
+
+# The colours come from the active GTK theme, so the window fits both the
+# dark and the light desktop. Only the purple accent has a fixed value.
+CSS = b"""
+@define-color zup_accent #7b52d3;
+@define-color zup_ok #2f9e6e;
+@define-color zup_warn #d18f00;
+@define-color zup_err #d9534f;
+
+#zup {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+label.zup-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: @theme_fg_color;
+}
+label.zup-sub {
+  font-size: 13px;
+  color: alpha(@theme_fg_color, 0.62);
+}
+label.zup-sec {
+  font-size: 12px;
+  font-weight: 700;
+  color: alpha(@theme_fg_color, 0.55);
+}
+label.zup-banner-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: @theme_fg_color;
+}
+label.zup-banner-sub {
+  font-size: 12px;
+  color: alpha(@theme_fg_color, 0.68);
+}
+label.zup-note { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+label.zup-note-ok { font-size: 12px; color: @zup_ok; }
+label.zup-note-warn { font-size: 12px; color: @zup_warn; }
+label.zup-note-err { font-size: 12px; color: @zup_err; }
+label.zup-dot-on { color: @zup_ok; font-size: 11px; }
+label.zup-dot-off { color: alpha(@theme_fg_color, 0.30); font-size: 11px; }
+label.zup-dot-warn { color: @zup_warn; font-size: 11px; }
+label.zup-dot-err { color: @zup_err; font-size: 11px; }
+
+box.zup-banner {
+  background-color: alpha(@zup_accent, 0.14);
+  border: 1px solid alpha(@zup_accent, 0.38);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+box.zup-card {
+  background-color: alpha(@theme_fg_color, 0.045);
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 14px;
+}
+textview.zup-log, textview.zup-log text {
+  background-color: transparent;
+  color: alpha(@theme_fg_color, 0.78);
+  font-size: 11px;
+}
+progressbar.zup-progress trough {
+  min-height: 4px;
+  border-radius: 4px;
+  background-color: alpha(@theme_fg_color, 0.10);
+  border: none;
+}
+progressbar.zup-progress progress {
+  min-height: 4px;
+  border-radius: 4px;
+  background-color: @zup_accent;
+  border: none;
+}
+
+button.zup-primary {
+  background-image: none;
+  background-color: @zup_accent;
+  color: #ffffff;
+  border: 1px solid #8f66e6;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zup-primary:hover { background-color: #8a60e0; }
+button.zup-primary:disabled {
+  background-color: alpha(@zup_accent, 0.45);
+  border-color: transparent;
+  color: alpha(#ffffff, 0.75);
+}
+button.zup-ghost {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.14);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zup-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zup-ghost:disabled {
+  color: alpha(@theme_fg_color, 0.40);
+  border-color: alpha(@theme_fg_color, 0.10);
+}
+"""
+
+
+def is_live():
+    """True on the stick. The installed system does not have boot=live."""
+    try:
+        with open(CMDLINE, "r", encoding="utf-8") as handle:
+            return "boot=live" in handle.read().split()
+    except OSError:
+        return False
+
+
+def upgrade_names(output):
+    """Package names in the planned upgrade, from apt-get -s full-upgrade."""
+    names = []
+    for line in output.splitlines():
+        if line.startswith("Inst "):
+            parts = line.split()
+            if len(parts) >= 2:
+                names.append(parts[1])
+    return names
+
+
+def last_line(output):
+    lines = [line.strip() for line in output.strip().splitlines()
+             if line.strip()]
+    return lines[-1] if lines else ""
+
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="System Upgrade")
+        self.set_name("zup")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_border_width(16)
+        self.alive = True
+        self.busy = False
+        self.live = is_live()
+        # Set the default size one time only. GTK keeps the first value.
+        if self.live:
+            self.set_default_size(680, 320)
+        else:
+            self.set_default_size(680, 540)
+        self._pulse_id = 0
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.add(outer)
+
+        # -- header -------------------------------------------------------
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label="System Upgrade", xalign=0)
+        title.get_style_context().add_class("zup-title")
+        subtitle = Gtk.Label(
+            label="Upgrade the whole installed system: desktop, programs and kernel.",
+            xalign=0)
+        subtitle.get_style_context().add_class("zup-sub")
+        subtitle.set_line_wrap(True)
+        titles.pack_start(title, False, False, 0)
+        titles.pack_start(subtitle, False, False, 0)
+        header.pack_start(titles, True, True, 0)
+        outer.pack_start(header, False, False, 0)
+
+        # -- status banner ------------------------------------------------
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        banner.get_style_context().add_class("zup-banner")
+        self.dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.dot.get_style_context().add_class("zup-dot-off")
+        banner.pack_start(self.dot, False, False, 0)
+        banner_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.banner_title = Gtk.Label(label="", xalign=0)
+        self.banner_title.get_style_context().add_class("zup-banner-title")
+        self.banner_sub = Gtk.Label(label="", xalign=0)
+        self.banner_sub.get_style_context().add_class("zup-banner-sub")
+        self.banner_sub.set_line_wrap(True)
+        banner_box.pack_start(self.banner_title, False, False, 0)
+        banner_box.pack_start(self.banner_sub, False, False, 0)
+        banner.pack_start(banner_box, True, True, 0)
+        outer.pack_start(banner, False, False, 0)
+
+        # -- progress bar -------------------------------------------------
+        self.progress = Gtk.ProgressBar()
+        self.progress.get_style_context().add_class("zup-progress")
+        self.progress.set_no_show_all(True)
+        outer.pack_start(self.progress, False, False, 0)
+
+        # -- info card ----------------------------------------------------
+        self.info_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                 spacing=4)
+        self.info_card.get_style_context().add_class("zup-card")
+        self.info_card.set_border_width(10)
+        info_title = Gtk.Label(label="WHAT UPGRADES", xalign=0)
+        info_title.get_style_context().add_class("zup-sec")
+        info_text = Gtk.Label(
+            label="Every installed package upgrades together, including the "
+                  "desktop, programs, server packages, security fixes and "
+                  "the kernel. Your files and settings stay where they are.",
+            xalign=0)
+        info_text.get_style_context().add_class("zup-sub")
+        info_text.set_line_wrap(True)
+        self.info_card.pack_start(info_title, False, False, 0)
+        self.info_card.pack_start(info_text, False, False, 0)
+        outer.pack_start(self.info_card, False, False, 0)
+
+        # -- details ------------------------------------------------------
+        self.details_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                   spacing=4)
+        section = Gtk.Label(label="DETAILS", xalign=0)
+        section.get_style_context().add_class("zup-sec")
+        self.details_box.pack_start(section, False, False, 0)
+
+        self.log_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.log_card.get_style_context().add_class("zup-card")
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(90)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        self.log = Gtk.TextView()
+        self.log.get_style_context().add_class("zup-log")
+        self.log.set_editable(False)
+        self.log.set_cursor_visible(False)
+        self.log.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.log.set_left_margin(12)
+        self.log.set_right_margin(12)
+        self.log.set_top_margin(8)
+        self.log.set_bottom_margin(8)
+        self.log.set_monospace(True)
+        scroller.add(self.log)
+        self.log_card.pack_start(scroller, True, True, 0)
+        self.details_box.pack_start(self.log_card, True, True, 0)
+        outer.pack_start(self.details_box, True, True, 0)
+
+        # -- note line ----------------------------------------------------
+        self.note = Gtk.Label(xalign=0)
+        self.note.get_style_context().add_class("zup-note")
+        self.note.set_line_wrap(True)
+        outer.pack_start(self.note, False, False, 0)
+
+        # -- actions ------------------------------------------------------
+        self.actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                               spacing=10)
+        self.check_button = Gtk.Button(label="Check for updates")
+        self.check_button.get_style_context().add_class("zup-ghost")
+        self.check_button.set_tooltip_text("Read the package list and count the updates")
+        self.check_button.connect("clicked", lambda _b: self.start_check())
+        self.actions.pack_start(self.check_button, False, False, 0)
+
+        self.upgrade_button = Gtk.Button(label="Upgrade now")
+        self.upgrade_button.get_style_context().add_class("zup-primary")
+        self.upgrade_button.set_tooltip_text("Upgrade every installed package")
+        self.upgrade_button.connect("clicked", lambda _b: self.start_upgrade())
+        self.actions.pack_end(self.upgrade_button, False, False, 0)
+        outer.pack_start(self.actions, False, False, 0)
+
+        if self.live:
+            # Remove the details, the info card and the buttons, so the live
+            # window stays small and shows only the message.
+            for part in (self.details_box, self.info_card, self.actions):
+                outer.remove(part)
+                part.destroy()
+            self.set_banner("off", "Live system",
+                            "This is the live stick. Install ZanOS to a "
+                            "disk first; System Upgrade works on the "
+                            "installed system.")
+            self.set_note("The stick itself does not upgrade.", "warn")
+        else:
+            self.start_check()
+        self.connect("destroy", self.on_destroy)
+
+    # -- ui helpers -------------------------------------------------------
+    def on_destroy(self, _widget):
+        self.alive = False
+        if self._pulse_id:
+            GLib.source_remove(self._pulse_id)
+            self._pulse_id = 0
+        Gtk.main_quit()
+
+    def set_banner(self, dot_kind, title, sub):
+        context = self.dot.get_style_context()
+        for name in ("zup-dot-on", "zup-dot-off", "zup-dot-warn", "zup-dot-err"):
+            context.remove_class(name)
+        context.add_class("zup-dot-" + dot_kind)
+        self.banner_title.set_text(title)
+        self.banner_sub.set_text(sub)
+
+    def set_note(self, text, kind="info"):
+        context = self.note.get_style_context()
+        for name in ("zup-note", "zup-note-ok", "zup-note-warn", "zup-note-err"):
+            context.remove_class(name)
+        context.add_class({"ok": "zup-note-ok", "warn": "zup-note-warn",
+                           "err": "zup-note-err"}.get(kind, "zup-note"))
+        self.note.set_text(text)
+
+    def clear_log(self):
+        self.log.get_buffer().set_text("")
+
+    def append_log(self, text):
+        buffer = self.log.get_buffer()
+        if not text.endswith("\n"):
+            text += "\n"
+        buffer.insert(buffer.get_end_iter(), text)
+        mark = buffer.create_mark(None, buffer.get_end_iter(), False)
+        self.log.scroll_mark_onscreen(mark)
+        buffer.delete_mark(mark)
+        return False
+
+    def set_busy(self, busy):
+        self.busy = busy
+        self.check_button.set_sensitive(not busy)
+        self.upgrade_button.set_sensitive(not busy)
+        if busy:
+            self.progress.show()
+            self.progress.pulse()
+            if not self._pulse_id:
+                self._pulse_id = GLib.timeout_add(180, self._pulse)
+        else:
+            if self._pulse_id:
+                GLib.source_remove(self._pulse_id)
+                self._pulse_id = 0
+            self.progress.hide()
+
+    def _pulse(self):
+        if not self.alive or not self.busy:
+            self._pulse_id = 0
+            return False
+        self.progress.pulse()
+        return True
+
+    # -- check ------------------------------------------------------------
+    def start_check(self):
+        if self.busy or self.live or not self.alive:
+            return
+        self.clear_log()
+        self.set_banner("warn", "Checking for updates\u2026",
+                        "Reading the package list.")
+        self.set_note("A password window appears if the system asks for one.",
+                      "info")
+        self.upgrade_button.set_label("Upgrade now")
+        self.set_busy(True)
+        threading.Thread(target=self._check_worker, daemon=True).start()
+
+    def _check_worker(self):
+        if shutil.which("pkexec") is None:
+            code, output = 127, "pkexec is not installed"
+        else:
+            try:
+                done = subprocess.run(
+                    ["pkexec", APPLY, "--check"],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, timeout=600)
+                code, output = done.returncode, done.stdout
+            except Exception as error:
+                code, output = 1, str(error)
+        GLib.idle_add(self._check_done, code, output)
+
+    def _check_done(self, code, output):
+        if not self.alive:
+            return False
+        self.append_log(output)
+        if code == 3:
+            self.set_busy(False)
+            self.set_banner("off", "Live system",
+                            "System Upgrade works on the installed system.")
+            self.set_note("Install ZanOS to a disk first.", "warn")
+            return False
+        if code in (126, 127):
+            self.set_busy(False)
+            self.set_banner("warn", "Not allowed or cancelled",
+                            "The package list was not read.")
+            self.set_note("The check was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+            return False
+        if code != 0:
+            self.set_busy(False)
+            self.set_banner("err", "Could not check for updates",
+                            "The package list could not be read.")
+            self.set_note(last_line(output) or
+                          "The check failed (code %s)." % code, "err")
+            return False
+        names = upgrade_names(output)
+        self.set_busy(False)
+        if names:
+            count = len(names)
+            word = "package" if count == 1 else "packages"
+            self.set_banner("warn", "Updates are ready",
+                            "%d %s can be upgraded." % (count, word))
+            self.set_note("Press Upgrade now to install them all. "
+                          "Your files stay.", "info")
+            self.upgrade_button.set_label("Upgrade now (%d)" % count)
+        else:
+            self.set_banner("on", "System is up to date",
+                            "All installed packages are current.")
+            self.set_note("Nothing needs an upgrade.", "ok")
+            self.upgrade_button.set_label("Upgrade now")
+        return False
+
+    # -- upgrade ----------------------------------------------------------
+    def start_upgrade(self):
+        if self.busy or self.live or not self.alive:
+            return
+        self.clear_log()
+        self.set_banner("warn", "Upgrading\u2026",
+                        "Installing every available update. Keep this window open.")
+        self.set_note("A password window appears if the system asks for one. "
+                      "Do not turn off the computer.", "info")
+        self.upgrade_button.set_label("Upgrade now")
+        self.set_busy(True)
+        threading.Thread(target=self._upgrade_worker, daemon=True).start()
+
+    def _upgrade_worker(self):
+        if shutil.which("pkexec") is None:
+            GLib.idle_add(self._upgrade_done, 127, "pkexec is not installed")
+            return
+        last = ""
+        try:
+            process = subprocess.Popen(
+                ["pkexec", APPLY, "--upgrade"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1)
+            for line in process.stdout:
+                if line.strip():
+                    last = line.strip()
+                GLib.idle_add(self.append_log, line)
+            code = process.wait()
+        except Exception as error:
+            code, last = 1, str(error)
+        GLib.idle_add(self._upgrade_done, code, last)
+
+    def _upgrade_done(self, code, last):
+        if not self.alive:
+            return False
+        self.set_busy(False)
+        if code == 0:
+            self.set_banner("on", "Upgrade finished",
+                            "The whole installed system is upgraded.")
+            self.set_note("Restart the computer if the kernel was updated.",
+                          "ok")
+        elif code in (126, 127):
+            self.set_banner("warn", "Upgrade not allowed or cancelled",
+                            "The upgrade did not run.")
+            self.set_note("The upgrade was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+        elif code == 3:
+            self.set_banner("off", "Live system",
+                            "System Upgrade works on the installed system.")
+            self.set_note("Install ZanOS to a disk first.", "warn")
+        else:
+            self.set_banner("err", "Upgrade stopped",
+                            "The upgrade ended with an error. Read the "
+                            "details above.")
+            self.set_note(last or "The upgrade failed (code %s)." % code,
+                          "err")
+        return False
+
+
+def main():
+    window = Window()
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

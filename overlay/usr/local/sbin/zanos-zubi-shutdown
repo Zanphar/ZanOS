@@ -1,0 +1,16 @@
+#!/bin/sh
+# Remount the ZanOS root file system read-only before ntfs-3g stops.
+log()
+{
+    echo "ZanOS Zubi shutdown: $*" > /dev/kmsg 2>/dev/null || true
+}
+
+log "syncing and remounting root read-only"
+sync
+if mount -o remount,ro / 2>/dev/null; then
+    log "root remounted read-only"
+else
+    log "remount failed; asking the kernel to remount read-only"
+    echo u > /proc/sysrq-trigger 2>/dev/null || true
+fi
+exit 0

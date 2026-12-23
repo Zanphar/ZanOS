@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=System Upgrade
+Comment=Upgrade all installed packages on this computer
+Exec=/usr/local/bin/zanos-upgrade
+Icon=system-software-update
+Terminal=false
+Categories=System;Utility;
+Keywords=update;upgrade;software;security;apt;

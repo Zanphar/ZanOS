@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=ZanOS
+Description=ZanOS 1.1 (Northern Lights) boot screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/zanos
+ScriptFile=/usr/share/plymouth/themes/zanos/zanos.script

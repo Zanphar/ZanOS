@@ -1,0 +1,96 @@
+#!/bin/sh
+# Grow the ZanOS root file system after a Windows-side resize.
+# The Windows utility Resize-ZanOS.exe enlarges root.disk and writes
+# /host/ZanOS/resize.pending. This script runs the ext4 grow on the next boot
+# and records the before/after sizes in /host/ZanOS/resize.result so the
+# growth can be checked.
+set -u
+
+PENDING=/host/ZanOS/resize.pending
+RESULT=/host/ZanOS/resize.result
+LOG=/var/log/zanos-zubi-grow.log
+DEV=/dev/loop0
+
+[ -f "$PENDING" ] || exit 0
+
+mkdir -p /var/log
+: > "$LOG"
+
+log() { printf '%s\n' "$*" >> "$LOG"; }
+
+# Expected new size, written by Resize-ZanOS.exe (gigabytes).
+expected_gb="$(tr -d '[:space:]' < "$PENDING" 2>/dev/null || true)"
+case "$expected_gb" in
+    ''|*[!0-9]*) expected_gb=0 ;;
+esac
+expected_bytes=$((expected_gb * 1024 * 1024 * 1024))
+
+# Device (root.disk) size before the grow.
+dev_before=0
+if [ -b "$DEV" ]; then
+    dev_before="$(blockdev --getsize64 "$DEV" 2>/dev/null || echo 0)"
+fi
+case "$dev_before" in
+    ''|*[!0-9]*) dev_before=0 ;;
+esac
+# Fall back to the host file size if blockdev is unavailable.
+if [ "$dev_before" -eq 0 ] && [ -f /host/ZanOS/disks/root.disk ]; then
+    dev_before="$(stat -c %s /host/ZanOS/disks/root.disk 2>/dev/null || echo 0)"
+    case "$dev_before" in ''|*[!0-9]*) dev_before=0 ;; esac
+fi
+
+# File-system size before the grow (bytes).
+fs_before="$(df -B1 / 2>/dev/null | awk 'NR==2 {print $2}')"
+case "$fs_before" in ''|*[!0-9]*) fs_before=0 ;; esac
+
+log "Growing $DEV (expected ${expected_gb} GB, device ${dev_before} bytes, filesystem ${fs_before} bytes)."
+resize_rc=0
+resize2fs "$DEV" >>"$LOG" 2>&1 || resize_rc=$?
+
+# Sizes after the grow.
+dev_after="$dev_before"
+if [ -b "$DEV" ]; then
+    da="$(blockdev --getsize64 "$DEV" 2>/dev/null || echo 0)"
+    case "$da" in ''|*[!0-9]*) da=0 ;; esac
+    [ "$da" -gt 0 ] && dev_after="$da"
+fi
+if [ "$dev_after" -eq "$dev_before" ] && [ -f /host/ZanOS/disks/root.disk ]; then
+    da="$(stat -c %s /host/ZanOS/disks/root.disk 2>/dev/null || echo 0)"
+    case "$da" in ''|*[!0-9]*) da=0 ;; esac
+    [ "$da" -gt 0 ] && dev_after="$da"
+fi
+
+fs_after="$(df -B1 / 2>/dev/null | awk 'NR==2 {print $2}')"
+case "$fs_after" in ''|*[!0-9]*) fs_after=0 ;; esac
+
+# Decide the result.
+status=OK
+if [ "$resize_rc" -ne 0 ]; then
+    status=FAILED_RESIZE2FS
+elif [ "$expected_bytes" -gt 0 ] && [ "$dev_after" -lt "$expected_bytes" ]; then
+    status=FAILED_DEVICE_DID_NOT_GROW
+elif [ "$fs_after" -le "$fs_before" ]; then
+    status=FAILED_FILESYSTEM_DID_NOT_GROW
+fi
+
+# Write the result where Windows can read it after reboot.
+{
+    printf 'status=%s\n' "$status"
+    printf 'expected_gb=%s\n' "$expected_gb"
+    printf 'expected_bytes=%s\n' "$expected_bytes"
+    printf 'device_before=%s\n' "$dev_before"
+    printf 'device_after=%s\n' "$dev_after"
+    printf 'filesystem_before=%s\n' "$fs_before"
+    printf 'filesystem_after=%s\n' "$fs_after"
+    printf 'resize2fs_rc=%s\n' "$resize_rc"
+    printf 'log=%s\n' "$LOG"
+} > "$RESULT" 2>/dev/null || true
+
+log "Result: $status (device ${dev_before}->${dev_after}, filesystem ${fs_before}->${fs_after})."
+
+# Remove the pending marker only when the grow succeeded.
+if [ "$status" = "OK" ]; then
+    rm -f "$PENDING"
+fi
+
+exit 0

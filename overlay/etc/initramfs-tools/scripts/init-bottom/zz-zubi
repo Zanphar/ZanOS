@@ -1,0 +1,25 @@
+#!/bin/sh
+# Move the Windows NTFS disk to /host in the installed ZanOS system.
+PREREQ=""
+prereqs()
+{
+    echo "$PREREQ"
+}
+case "$1" in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+case "$(cat /proc/cmdline)" in
+    *zanos.zubi=*) ;;
+    *) exit 0 ;;
+esac
+
+if grep -q ' /run/zubi-host ' /proc/mounts; then
+    mkdir -p "${rootmnt:-/root}/host"
+    mount -n -o move /run/zubi-host "${rootmnt:-/root}/host" 2>/dev/null || \
+        mount --move /run/zubi-host "${rootmnt:-/root}/host" 2>/dev/null || true
+fi
+exit 0

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Add the files for ZanOS Zubi starts (ZanOS installed in a file on a
+# Windows NTFS disk) to the start image.
+PREREQ=""
+prereqs()
+{
+    echo "$PREREQ"
+}
+case $1 in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+# NTFS read/write (the kernel driver; ntfs-3g is the fallback and is
+# already in the start image from live-boot).
+manual_add_modules ntfs3 2>/dev/null || true
+manual_add_modules loop 2>/dev/null || true
+manual_add_modules ext4 2>/dev/null || true
+manual_add_modules squashfs 2>/dev/null || true
+
+# Tools used on the first start to make and fill the root.disk file.
+# Use names that do not collide with the small busybox applets already in
+# the start image (mke2fs, chroot and blkid there are busybox links).
+copy_exec /usr/bin/rsync /usr/bin/rsync
+copy_exec /usr/bin/ntfs-3g /usr/bin/ntfs-3g
+copy_exec /usr/sbin/mke2fs /usr/local/sbin/zanos-zubi-mke2fs
+copy_exec /usr/sbin/chroot /usr/local/sbin/zanos-zubi-chroot
+copy_exec /usr/sbin/blkid /usr/local/sbin/zanos-zubi-blkid
+exit 0

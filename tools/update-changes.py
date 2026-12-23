@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Keep the artifact facts in CHANGES.md up to date automatically.
+
+It rewrites the block between <!-- artifacts:start --> and
+<!-- artifacts:end --> in the Unreleased section of CHANGES.md with the
+current ISO, Zubi ZIP and source archive facts. The scripts call it after
+they rebuild an artifact:
+  tools/make-zubi-zip.py, distro.sh, distro.bat and
+  tools/check-site-hashes.sh.
+
+Run it by hand after you copy a new ISO into dist/:
+  python3 tools/update-changes.py
+"""
+import datetime
+import hashlib
+import os
+import stat
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHANGES = os.path.join(HERE, "CHANGES.md")
+DIST = os.path.join(HERE, "dist")
+DOWN = os.path.join(HERE, "site", "downloads")
+ISO = "ZanOS-1.1-amd64-workstation-server.iso"
+ZIP = "ZanOS-Zubi.zip"
+SRC = "ZanOS-1.1-source.tar.gz"
+START = "<!-- artifacts:start -->"
+END = "<!-- artifacts:end -->"
+
+
+def read_hash(path):
+    """Return the first 64 hex digits of a .sha256 file, or ''."""
+    try:
+        with open(path, "r", encoding="ascii", errors="ignore") as f:
+            text = f.read(200)
+    except OSError:
+        return ""
+    for word in text.split():
+        if len(word) == 64 and all(c in "0123456789abcdef" for c in word.lower()):
+            return word.lower()
+    return ""
+
+
+def human_size(n):
+    if n >= 1 << 30:
+        return "%.2f GiB" % (n / float(1 << 30))
+    if n >= 1024:
+        return "%d KB" % round(n / 1024.0)
+    return "%d bytes" % n
+
+
+def describe(path, hash_path):
+    sha = read_hash(hash_path)
+    if not sha or not os.path.isfile(path):
+        return None
+    size = os.path.getsize(path)
+    when = datetime.datetime.fromtimestamp(os.path.getmtime(path))
+    return "`%s`, %s bytes (%s), built %s, SHA-256 `%s`" % (
+        os.path.basename(path), format(size, ","), human_size(size),
+        when.strftime("%d %b %Y"), sha)
+
+
+def build_block():
+    lines = [
+        START,
+        "<!-- Written by tools/update-changes.py. Do not edit this block by hand. -->",
+        "- **Current artifacts (automatic).**",
+    ]
+    iso = describe(os.path.join(DIST, ISO), os.path.join(DIST, ISO + ".sha256"))
+    if iso:
+        lines.append("  - ZanOS ISO: " + iso + ".")
+    else:
+        lines.append("  - ZanOS ISO: not found in `dist/`.")
+    zpath = os.path.join(DOWN, ZIP)
+    if os.path.isfile(zpath):
+        sha = read_hash(zpath + ".sha256")
+        size = os.path.getsize(zpath)
+        if sha:
+            lines.append("  - Zubi package: `%s`, %s bytes (%s), SHA-256 `%s`." %
+                         (ZIP, format(size, ","), human_size(size), sha))
+        else:
+            lines.append("  - Zubi package: `%s`; its `.sha256` file is missing." % ZIP)
+    else:
+        lines.append("  - Zubi package: not found in `site/downloads/`.")
+    spath = os.path.join(DOWN, SRC)
+    ssum = spath + ".sha256"
+    if os.path.isfile(spath):
+        if read_hash(ssum):
+            lines.append("  - Source archive: `%s`; its SHA-256 is in "
+                         "`site/downloads/%s.sha256`." % (SRC, SRC))
+        else:
+            lines.append("  - Source archive: `%s`; its `.sha256` file is missing." % SRC)
+    else:
+        lines.append("  - Source archive: not found in `site/downloads/`.")
+    lines.append(END)
+    return "\n".join(lines)
+
+
+def update_changes():
+    if not os.path.isfile(CHANGES):
+        return False
+    with open(CHANGES, "r", encoding="utf-8") as f:
+        text = f.read()
+    block = build_block()
+    start = text.find(START)
+    end = text.find(END)
+    if start != -1 and end != -1 and end > start:
+        end += len(END)
+        new = text[:start] + block + text[end:]
+    else:
+        head = "## Unreleased\n"
+        idx = text.find(head)
+        if idx == -1:
+            # Put the Unreleased section right after the opening rules.
+            nxt = text.find("\n## ", len("# ZanOS change log"))
+            if nxt == -1:
+                new = text.rstrip("\n") + "\n\n## Unreleased\n\n" + block + "\n"
+            else:
+                new = text[:nxt] + "\n\n## Unreleased\n\n" + block + "\n" + text[nxt:]
+        else:
+            nxt = text.find("\n## ", idx + len(head))
+            if nxt == -1:
+                new = text.rstrip("\n") + "\n\n" + block + "\n"
+            else:
+                new = text[:nxt].rstrip("\n") + "\n\n" + block + "\n" + text[nxt:]
+    if new != text:
+        with open(CHANGES, "w", encoding="utf-8", newline="\n") as f:
+            f.write(new)
+    return True
+
+
+def main():
+    if update_changes():
+        print("Updated CHANGES.md (automatic artifact status).")
+    else:
+        print("CHANGES.md not found; skipped the automatic update.")
+
+
+if __name__ == "__main__":
+    main()

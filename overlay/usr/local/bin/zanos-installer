@@ -1,0 +1,45 @@
+#!/bin/sh
+# Start the ZanOS Installer (Calamares).
+#
+# Calamares runs as root through pkexec. On the live image the polkit rule
+# lets the live account start it without a password. The stale live fstab
+# file is moved away while the installer runs, so the partition page is not
+# confused, and then put back.
+#
+# Calamares beeps through the X bell (for example on a warning). Turn the
+# bell off while the installer runs, and put the old setting back after.
+
+export QT_AUTO_SCREEN_SCALE_FACTOR=1
+xhost +si:localuser:root >/dev/null 2>&1 || true
+
+# Remember the X bell setting: volume, pitch and duration.
+bell="$(xset q 2>/dev/null | sed -n 's/.*bell percent: *\([0-9][0-9]*\).*bell pitch: *\([0-9][0-9]*\).*bell duration: *\([0-9][0-9]*\).*/\1 \2 \3/p')"
+xset -b >/dev/null 2>&1 || true
+
+# pkexec resets the environment, so pass the display and X authority to root.
+auth="${XAUTHORITY:-$HOME/.Xauthority}"
+set -- DISPLAY="${DISPLAY:-:0}" QT_AUTO_SCREEN_SCALE_FACTOR=1
+if [ -f "$auth" ]; then
+  set -- "$@" XAUTHORITY="$auth"
+fi
+
+pkexec env "$@" sh -c '
+  if [ -e /etc/fstab ]; then
+    mv -f /etc/fstab /etc/fstab.orig.calamares
+  fi
+  calamares
+  status=$?
+  if [ -e /etc/fstab.orig.calamares ]; then
+    mv -f /etc/fstab.orig.calamares /etc/fstab
+  fi
+  exit $status
+'
+status=$?
+
+# Put the old bell setting back when it was on.
+if [ -n "$bell" ] && [ "${bell%% *}" != "0" ]; then
+  xset b $bell >/dev/null 2>&1 || true
+fi
+
+xhost -si:localuser:root >/dev/null 2>&1 || true
+exit $status

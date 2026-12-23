@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Windows
+Comment=Run Windows programs with Wine
+Exec=zanos-windows
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Utility;
+Keywords=Windows;Wine;exe;program;cmd;

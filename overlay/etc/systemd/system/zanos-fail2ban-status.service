@@ -1,0 +1,7 @@
+[Unit]
+Description=Write the Fail2Ban state for Server Setup
+After=fail2ban.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zanos-fail2ban-status

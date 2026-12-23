@@ -1,0 +1,27 @@
+#!/bin/bash
+# Write the Fail2Ban state where Server Setup can read it.
+#
+# Server Setup runs as the normal user, and fail2ban-client needs root. So this
+# small root job writes one line to /run/zanos/fail2ban, and the window reads
+# that file. A timer runs it every 30 seconds.
+#
+#   on 3      Fail2Ban runs, and it has banned 3 addresses
+#   off 0     Fail2Ban does not run
+set -u
+
+OUT=/run/zanos/fail2ban
+state=off
+count=0
+
+if systemctl is-active --quiet fail2ban; then
+  state=on
+  banned="$(fail2ban-client status sshd 2>/dev/null \
+            | sed -n 's/.*Currently banned:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+            | head -n 1)"
+  [ -n "$banned" ] && count="$banned"
+fi
+
+install -d -m 0755 /run/zanos
+printf '%s %s\n' "$state" "$count" > "$OUT.new"
+chmod 644 "$OUT.new"
+mv -f "$OUT.new" "$OUT"

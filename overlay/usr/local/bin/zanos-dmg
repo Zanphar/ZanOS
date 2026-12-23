@@ -1,0 +1,1072 @@
+#!/usr/bin/python3
+# ZanOS DMG - open macOS disk images (.dmg) and extract files or macOS apps.
+#
+# A DMG file is an Apple disk image. Linux does not mount it here: 7-Zip reads
+# the file system inside it (HFS, HFS+ or APFS) and copies the files out.
+#
+# Command line:
+#   zanos-dmg list FILE                 show the macOS apps and other items
+#   zanos-dmg open FILE                 extract to a cache folder and open it
+#   zanos-dmg extract FILE [FOLDER]     extract everything
+#   zanos-dmg extract-app FILE [FOLDER] extract the macOS apps (.app)
+#   zanos-dmg gui [FILE]                open the DMG Opener window
+#
+# The DMG Opener window and a double click on a .dmg file use the gui command.
+import argparse
+import hashlib
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+TITLE = "DMG Opener"
+SEVENZ = shutil.which("7z") or "/usr/bin/7z"
+CACHE_ROOT = os.path.join(
+    os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+    "zanos-dmg")
+DONE_MARK = ".zanos-dmg-complete"
+APP_HELP = ("A macOS app is a folder that ends in .app. It is not a Linux "
+            "program. After you extract it, try it with Run a macOS App.")
+
+try:
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+    HAVE_GTK = True
+except (ImportError, ValueError):
+    HAVE_GTK = False
+
+
+class DmgError(Exception):
+    pass
+
+
+def human_size(number):
+    number = int(number or 0)
+    if number >= 1024 ** 3:
+        return "%.1f GB" % (number / 1024.0 ** 3)
+    if number >= 1024 ** 2:
+        return "%.1f MB" % (number / 1024.0 ** 2)
+    if number >= 1024:
+        return "%.0f KB" % (number / 1024.0)
+    return "%d B" % number
+
+
+def sevenzip_error(output):
+    low = output.lower()
+    if "wrong password" in low or "password" in low or "encrypted" in low:
+        return ("This DMG is password-protected. ZanOS cannot open encrypted "
+                "disk images.")
+    if ("cannot open" in low or "can not open" in low or
+            "not archive" in low or "can't open" in low):
+        return ("This file is not a DMG image that ZanOS can read. It may be "
+                "damaged, or use a format that 7-Zip does not support.")
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    last = lines[-1] if lines else "7-Zip failed."
+    return "7-Zip could not read this DMG: %s" % last
+
+
+def parse_slt(output):
+    """Entries from `7z l -slt` output, after the separator line."""
+    entries = []
+    current = None
+    started = False
+    for raw in output.split("\n"):
+        if not started:
+            if raw.rstrip("\r").strip() == "----------":
+                started = True
+            continue
+        if not raw.strip():
+            if current and "path" in current:
+                entries.append(current)
+            current = None
+            continue
+        if current is None:
+            current = {}
+        # A file name may hold a carriage return; only strip it from other lines.
+        line = raw if raw.startswith("Path = ") else raw.rstrip("\r")
+        if line.startswith("Path = "):
+            current["path"] = line[7:]
+        elif line.startswith("Folder = "):
+            current["is_dir"] = line[9:].strip() == "+"
+        elif line.startswith("Size = "):
+            value = line[7:].strip()
+            if value.isdigit():
+                current["size"] = int(value)
+        elif line.startswith("Mode = "):
+            current["is_link"] = line[7:].strip().startswith("l")
+        elif line.startswith("Symbolic Link = "):
+            current["link"] = line[16:].strip()
+    if current and "path" in current:
+        entries.append(current)
+    return entries
+
+
+def image_kind(output):
+    head = output.split("----------", 1)[0]
+    if "APFS" in head:
+        return "APFS"
+    if "HFS+" in head or "HFSX" in head:
+        return "HFS+"
+    if "Type = HFS" in head:
+        return "HFS"
+    return "macOS disk image"
+
+
+def find_apps(entries):
+    """Top-most .app folders. An app inside another app is part of it."""
+    apps = []
+    for entry in entries:
+        path = entry["path"].rstrip("/")
+        if not entry.get("is_dir"):
+            continue
+        name = path.rsplit("/", 1)[-1]
+        if not name.lower().endswith(".app"):
+            continue
+        if any(path.startswith(other["path"] + "/") for other in apps):
+            continue
+        apps.append({"path": path, "name": name, "size": 0})
+    for app in apps:
+        prefix = app["path"] + "/"
+        app["size"] = sum(
+            entry.get("size", 0) for entry in entries
+            if entry["path"] == app["path"] or entry["path"].startswith(prefix))
+    return apps
+
+
+def top_items(info):
+    """Entries directly below the volume folder, without hidden metadata."""
+    entries = info["entries"]
+    paths = [entry["path"] for entry in entries]
+    firsts = {path.split("/", 1)[0] for path in paths if path}
+    prefix = ""
+    if len(firsts) == 1 and any("/" in path for path in paths):
+        prefix = next(iter(firsts)) + "/"
+    items = []
+    for entry in entries:
+        path = entry["path"]
+        if prefix:
+            if not path.startswith(prefix):
+                continue
+            rest = path[len(prefix):]
+        else:
+            rest = path
+        rest = rest.rstrip("/")
+        if not rest or "/" in rest:
+            continue
+        if rest.startswith(".") or "HFS+ Private" in rest:
+            continue
+        items.append({"name": rest, "is_dir": entry.get("is_dir", False),
+                      "is_link": entry.get("is_link", False),
+                      "link": entry.get("link", "")})
+    return items
+
+
+def load_dmg(path):
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise DmgError("No such file: %s" % path)
+    if not (os.path.isfile(SEVENZ) or shutil.which(SEVENZ)):
+        raise DmgError("7-Zip (7z) is not installed in this image.")
+    try:
+        done = subprocess.run(
+            [SEVENZ, "l", "-slt", path],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=300)
+    except subprocess.TimeoutExpired:
+        raise DmgError("7-Zip took too long to read this file.")
+    except OSError as error:
+        raise DmgError("7-Zip could not start: %s" % error)
+    entries = parse_slt(done.stdout)
+    if done.returncode not in (0, 1) or not entries:
+        raise DmgError(sevenzip_error(done.stdout))
+    return {"path": path, "name": os.path.basename(path),
+            "size": os.path.getsize(path), "kind": image_kind(done.stdout),
+            "entries": entries, "apps": find_apps(entries)}
+
+
+def sevenzip_extract(src, dest, patterns=None):
+    os.makedirs(dest, exist_ok=True)
+    command = [SEVENZ, "x", "-y", "-sns-", "-o" + dest, src]
+    if patterns:
+        command.extend(patterns)
+    try:
+        done = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, text=True, errors="replace")
+    except OSError as error:
+        raise DmgError("7-Zip could not start: %s" % error)
+    if done.returncode not in (0, 1):
+        raise DmgError(sevenzip_error(done.stdout))
+    return done.returncode
+
+
+def cache_dir(path):
+    path = os.path.abspath(path)
+    stat = os.stat(path)
+    key = "%s|%s|%s" % (path, stat.st_size, int(stat.st_mtime))
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]
+    stem = os.path.splitext(os.path.basename(path))[0]
+    safe = "".join(c if c.isalnum() or c in "._-" else "_"
+                   for c in stem)[:48] or "dmg"
+    return os.path.join(CACHE_ROOT, "%s-%s" % (safe, digest))
+
+
+def ensure_extracted(path):
+    """Extract the whole DMG to its cache folder, once."""
+    path = os.path.abspath(path)
+    dest = cache_dir(path)
+    if os.path.isfile(os.path.join(dest, DONE_MARK)):
+        return dest
+    shutil.rmtree(dest, ignore_errors=True)
+    sevenzip_extract(path, dest)
+    with open(os.path.join(dest, DONE_MARK), "w", encoding="utf-8") as handle:
+        handle.write(path + "\n")
+    return dest
+
+
+def open_target(dest):
+    """The folder to show: the volume folder when there is one."""
+    try:
+        items = [name for name in os.listdir(dest) if name != DONE_MARK]
+    except OSError:
+        return dest
+    if len(items) == 1 and os.path.isdir(os.path.join(dest, items[0])):
+        return os.path.join(dest, items[0])
+    return dest
+
+
+def open_in_filemanager(folder):
+    folder = os.path.abspath(folder)
+    program = shutil.which("thunar") or shutil.which("xdg-open")
+    if program is None:
+        return False
+    try:
+        subprocess.Popen([program, folder], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def extract_app(path, app, dest_dir, replace=False):
+    """Copy one .app folder out of the DMG into dest_dir."""
+    path = os.path.abspath(path)
+    dest_dir = os.path.abspath(dest_dir)
+    target = os.path.join(dest_dir, app["name"])
+    if os.path.lexists(target) and not replace:
+        raise DmgError("%s already exists in that folder. "
+                       "Use --force to replace it." % app["name"])
+    os.makedirs(dest_dir, exist_ok=True)
+    os.makedirs(CACHE_ROOT, exist_ok=True)
+    temp = tempfile.mkdtemp(prefix=".extract-", dir=CACHE_ROOT)
+    try:
+        sevenzip_extract(path, temp, [app["path"] + "/*"])
+        source = os.path.join(temp, *app["path"].split("/"))
+        if not os.path.isdir(source):
+            raise DmgError("%s could not be found inside the image."
+                           % app["name"])
+        if os.path.lexists(target):
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target)
+            else:
+                os.remove(target)
+        shutil.copytree(source, target, symlinks=True)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return target
+
+
+def extract_all(path, dest_dir):
+    os.makedirs(dest_dir, exist_ok=True)
+    return sevenzip_extract(path, dest_dir)
+
+
+# ---------------------------------------------------------------- command line
+def cmd_list(args):
+    try:
+        info = load_dmg(args.file)
+    except DmgError as error:
+        print("zanos-dmg: %s" % error, file=sys.stderr)
+        return 1
+    print("%s - %s image, %s" % (info["name"], info["kind"],
+                                 human_size(info["size"])))
+    if info["apps"]:
+        print("macOS apps:")
+        for app in info["apps"]:
+            print("  %s (%s)" % (app["name"], human_size(app["size"])))
+    else:
+        print("macOS apps: none")
+    names = {app["name"] for app in info["apps"]}
+    others = [item for item in top_items(info)
+              if item["name"] not in names and not item["is_link"]
+              and not item["link"]]
+    if others:
+        print("Other items:")
+        for item in others:
+            print("  %s%s" % (item["name"], "/" if item["is_dir"] else ""))
+    return 0
+
+
+def cmd_open(args):
+    try:
+        info = load_dmg(args.file)
+        dest = ensure_extracted(info["path"])
+    except DmgError as error:
+        print("zanos-dmg: %s" % error, file=sys.stderr)
+        return 1
+    target = open_target(dest)
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        print("Extracted to %s" % target)
+        return 0
+    if open_in_filemanager(target):
+        print("Opened %s" % target)
+    else:
+        print("Extracted to %s (no file manager was found to open it)" % target)
+    return 0
+
+
+def cmd_extract(args):
+    try:
+        info = load_dmg(args.file)
+    except DmgError as error:
+        print("zanos-dmg: %s" % error, file=sys.stderr)
+        return 1
+    dest = os.path.abspath(args.folder) if args.folder \
+        else os.path.dirname(info["path"])
+    if os.path.exists(dest) and not os.path.isdir(dest):
+        print("zanos-dmg: not a folder: %s" % dest, file=sys.stderr)
+        return 1
+    try:
+        code = extract_all(info["path"], dest)
+    except DmgError as error:
+        print("zanos-dmg: %s" % error, file=sys.stderr)
+        return 1
+    suffix = " (some items were skipped)" if code == 1 else ""
+    print("Extracted %s to %s%s" % (info["name"], dest, suffix))
+    return 0
+
+
+def cmd_extract_app(args):
+    try:
+        info = load_dmg(args.file)
+    except DmgError as error:
+        print("zanos-dmg: %s" % error, file=sys.stderr)
+        return 1
+    if not info["apps"]:
+        print("zanos-dmg: no macOS apps (.app folders) were found in %s."
+              % info["name"], file=sys.stderr)
+        return 1
+    dest = os.path.abspath(args.folder) if args.folder \
+        else os.path.dirname(info["path"])
+    if os.path.exists(dest) and not os.path.isdir(dest):
+        print("zanos-dmg: not a folder: %s" % dest, file=sys.stderr)
+        return 1
+    failed = False
+    for app in info["apps"]:
+        try:
+            target = extract_app(info["path"], app, dest, replace=args.force)
+        except DmgError as error:
+            print("zanos-dmg: %s" % error, file=sys.stderr)
+            failed = True
+            continue
+        print("Extracted %s to %s" % (app["name"], target))
+        print("  Try it with: zanos-darwin --app %s" % shlex.quote(target))
+    return 1 if failed else 0
+
+
+def cmd_gui(args):
+    return gui_main(args.file)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="zanos-dmg",
+        description="Open macOS disk images (.dmg) and extract files or "
+                    "macOS apps.",
+        epilog="Without a folder, extract and extract-app use the folder of "
+               "the DMG file.")
+    sub = parser.add_subparsers(dest="command")
+    p = sub.add_parser("list", help="show the apps and other items in a DMG")
+    p.add_argument("file", help="the .dmg file")
+    p.set_defaults(func=cmd_list)
+    p = sub.add_parser("open",
+                       help="extract the DMG and open it in the file manager")
+    p.add_argument("file", help="the .dmg file")
+    p.set_defaults(func=cmd_open)
+    p = sub.add_parser("extract", help="extract all files from a DMG")
+    p.add_argument("file", help="the .dmg file")
+    p.add_argument("folder", nargs="?", help="where to put the files")
+    p.set_defaults(func=cmd_extract)
+    p = sub.add_parser("extract-app", aliases=["app"],
+                       help="extract the macOS apps (.app) from a DMG")
+    p.add_argument("file", help="the .dmg file")
+    p.add_argument("folder", nargs="?", help="where to put the apps")
+    p.add_argument("-f", "--force", action="store_true",
+                   help="replace an app that is already in the folder")
+    p.set_defaults(func=cmd_extract_app)
+    p = sub.add_parser("gui", help="open the %s window" % TITLE)
+    p.add_argument("file", nargs="?", help="a .dmg file to open at once")
+    p.set_defaults(func=cmd_gui)
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return 0
+    return args.func(args)
+
+
+# ---------------------------------------------------------------- window (GTK 3)
+if HAVE_GTK:
+    CSS = b"""
+@define-color zdmg_accent #7b52d3;
+@define-color zdmg_ok #2f9e6e;
+@define-color zdmg_warn #d18f00;
+@define-color zdmg_err #d9534f;
+
+#zdmg {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+label.zdmg-title { font-size: 24px; font-weight: 800; }
+label.zdmg-sub { font-size: 13px; color: alpha(@theme_fg_color, 0.62); }
+label.zdmg-sec {
+  font-size: 12px; font-weight: 700; color: alpha(@theme_fg_color, 0.55);
+}
+label.zdmg-banner-title { font-size: 16px; font-weight: 700; }
+label.zdmg-banner-sub {
+  font-size: 12px; color: alpha(@theme_fg_color, 0.68);
+}
+label.zdmg-note { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+label.zdmg-note-ok { font-size: 12px; color: @zdmg_ok; }
+label.zdmg-note-warn { font-size: 12px; color: @zdmg_warn; }
+label.zdmg-note-err { font-size: 12px; color: @zdmg_err; }
+label.zdmg-dot-on { color: @zdmg_ok; font-size: 11px; }
+label.zdmg-dot-off { color: alpha(@theme_fg_color, 0.30); font-size: 11px; }
+label.zdmg-dot-warn { color: @zdmg_warn; font-size: 11px; }
+label.zdmg-dot-err { color: @zdmg_err; font-size: 11px; }
+
+box.zdmg-banner {
+  background-color: alpha(@zdmg_accent, 0.14);
+  border: 1px solid alpha(@zdmg_accent, 0.38);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+box.zdmg-card {
+  background-color: alpha(@theme_fg_color, 0.045);
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 14px;
+}
+list.zdmg-list { background: transparent; }
+row.zdmg-row { padding: 4px 6px; border-radius: 8px; }
+row.zdmg-row:selected { background-color: alpha(@zdmg_accent, 0.25); }
+label.zdmg-app-name { font-size: 13px; font-weight: 600; }
+label.zdmg-app-size {
+  font-size: 12px; color: alpha(@theme_fg_color, 0.60);
+}
+progressbar.zdmg-progress trough {
+  min-height: 4px; border-radius: 4px;
+  background-color: alpha(@theme_fg_color, 0.10); border: none;
+}
+progressbar.zdmg-progress progress {
+  min-height: 4px; border-radius: 4px;
+  background-color: @zdmg_accent; border: none;
+}
+
+button.zdmg-primary {
+  background-image: none;
+  background-color: @zdmg_accent;
+  color: #ffffff;
+  border: 1px solid #8f66e6;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zdmg-primary:hover { background-color: #8a60e0; }
+button.zdmg-primary:disabled {
+  background-color: alpha(@zdmg_accent, 0.45);
+  border-color: transparent;
+  color: alpha(#ffffff, 0.75);
+}
+button.zdmg-ghost {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.14);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zdmg-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zdmg-ghost:disabled {
+  color: alpha(@theme_fg_color, 0.40);
+  border-color: alpha(@theme_fg_color, 0.10);
+}
+"""
+
+    def choose_folder(parent, title, start):
+        dialog = Gtk.FileChooserDialog(
+            title=title, transient_for=parent,
+            action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL,
+                           "Select", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        dialog.set_default_size(820, 470)
+        dialog.set_modal(True)
+        if start and os.path.isdir(start):
+            dialog.set_current_folder(start)
+        # GTK gives a file chooser a large default size. Set the size after
+        # it is shown, so the buttons stay above the dock on a small screen.
+        dialog.show_all()
+        dialog.resize(820, 470)
+        folder = None
+        if dialog.run() == Gtk.ResponseType.OK:
+            folder = dialog.get_filename()
+        dialog.destroy()
+        return folder
+
+    class DmgWindow(Gtk.Window):
+        def __init__(self, initial=None):
+            super().__init__(title=TITLE)
+            self.set_name("zdmg")
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.set_default_size(700, 520)
+            self.set_border_width(16)
+            self.alive = True
+            self.busy = False
+            self.src = None
+            self.info = None
+            self._pulse_id = 0
+
+            provider = Gtk.CssProvider()
+            provider.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_screen(
+                Gdk.Screen.get_default(), provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.add(outer)
+
+            # -- header ---------------------------------------------------
+            header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            title = Gtk.Label(label=TITLE, xalign=0)
+            title.get_style_context().add_class("zdmg-title")
+            subtitle = Gtk.Label(
+                label="Open a macOS disk image (.dmg) and extract its files "
+                      "or apps.", xalign=0)
+            subtitle.get_style_context().add_class("zdmg-sub")
+            subtitle.set_line_wrap(True)
+            header.pack_start(title, False, False, 0)
+            header.pack_start(subtitle, False, False, 0)
+            outer.pack_start(header, False, False, 0)
+
+            # -- file row -------------------------------------------------
+            file_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                               spacing=10)
+            self.choose_button = Gtk.Button(label="Choose a DMG\u2026")
+            self.choose_button.get_style_context().add_class("zdmg-ghost")
+            self.choose_button.set_tooltip_text("Pick a .dmg file from disk")
+            self.choose_button.connect("clicked", lambda _b: self.on_choose())
+            file_row.pack_start(self.choose_button, False, False, 0)
+            self.file_label = Gtk.Label(label="No file chosen", xalign=0)
+            self.file_label.get_style_context().add_class("zdmg-sub")
+            self.file_label.set_ellipsize(3)  # Pango.EllipsizeMode.END
+            file_row.pack_start(self.file_label, True, True, 0)
+            outer.pack_start(file_row, False, False, 0)
+
+            # -- status banner --------------------------------------------
+            banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                             spacing=12)
+            banner.get_style_context().add_class("zdmg-banner")
+            self.dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+            self.dot.get_style_context().add_class("zdmg-dot-off")
+            banner.pack_start(self.dot, False, False, 0)
+            banner_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                                 spacing=2)
+            self.banner_title = Gtk.Label(label="", xalign=0)
+            self.banner_title.get_style_context().add_class(
+                "zdmg-banner-title")
+            self.banner_sub = Gtk.Label(label="", xalign=0)
+            self.banner_sub.get_style_context().add_class("zdmg-banner-sub")
+            self.banner_sub.set_line_wrap(True)
+            banner_box.pack_start(self.banner_title, False, False, 0)
+            banner_box.pack_start(self.banner_sub, False, False, 0)
+            banner.pack_start(banner_box, True, True, 0)
+            outer.pack_start(banner, False, False, 0)
+
+            # -- progress bar ---------------------------------------------
+            self.progress = Gtk.ProgressBar()
+            self.progress.get_style_context().add_class("zdmg-progress")
+            self.progress.set_no_show_all(True)
+            outer.pack_start(self.progress, False, False, 0)
+
+            # -- macOS apps list ------------------------------------------
+            section = Gtk.Label(label="MACOS APPS", xalign=0)
+            section.get_style_context().add_class("zdmg-sec")
+            outer.pack_start(section, False, False, 0)
+
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            card.get_style_context().add_class("zdmg-card")
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroller.set_min_content_height(96)
+            scroller.set_max_content_height(170)
+            scroller.set_shadow_type(Gtk.ShadowType.NONE)
+            self.app_list = Gtk.ListBox()
+            self.app_list.get_style_context().add_class("zdmg-list")
+            self.app_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+            self.app_list.set_activate_on_single_click(True)
+            self.app_list.connect("row-selected", self.on_row_selected)
+            scroller.add(self.app_list)
+            card.pack_start(scroller, True, True, 0)
+            outer.pack_start(card, False, False, 0)
+
+            # -- note line -------------------------------------------------
+            self.note = Gtk.Label(xalign=0)
+            self.note.get_style_context().add_class("zdmg-note")
+            self.note.set_line_wrap(True)
+            outer.pack_start(self.note, False, False, 0)
+
+            # -- actions ---------------------------------------------------
+            actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                              spacing=10)
+            self.folder_button = Gtk.Button(label="Open folder")
+            self.folder_button.get_style_context().add_class("zdmg-ghost")
+            self.folder_button.set_tooltip_text(
+                "Extract the DMG and show the files in the file manager")
+            self.folder_button.connect("clicked",
+                                       lambda _b: self.open_folder())
+            actions.pack_start(self.folder_button, False, False, 0)
+
+            self.app_button = Gtk.Button(label="Extract app\u2026")
+            self.app_button.get_style_context().add_class("zdmg-primary")
+            self.app_button.set_tooltip_text(
+                "Copy the selected macOS app into a folder you choose")
+            self.app_button.connect("clicked",
+                                    lambda _b: self.extract_app_clicked())
+            actions.pack_end(self.app_button, False, False, 0)
+
+            self.all_button = Gtk.Button(label="Extract all\u2026")
+            self.all_button.get_style_context().add_class("zdmg-ghost")
+            self.all_button.set_tooltip_text(
+                "Extract every file into a folder you choose")
+            self.all_button.connect("clicked",
+                                    lambda _b: self.extract_all_clicked())
+            actions.pack_end(self.all_button, False, False, 0)
+            outer.pack_start(actions, False, False, 0)
+
+            self.connect("destroy", self.on_destroy)
+            self.drag_dest_set(Gtk.DestDefaults.ALL,
+                               [Gtk.TargetEntry.new("text/uri-list", 0, 0)],
+                               Gdk.DragAction.COPY)
+            self.connect("drag-data-received", self.on_drop)
+
+            self.set_banner("off", "No DMG file open",
+                            "Pick a .dmg file to see what is inside it.")
+            self.set_note("Pick a DMG file, or drop one on this window.")
+            self.set_busy(False)
+            self.show_all()
+            if initial:
+                self.load_file(initial)
+
+        # -- ui helpers ---------------------------------------------------
+        def on_destroy(self, _widget):
+            self.alive = False
+            if self._pulse_id:
+                GLib.source_remove(self._pulse_id)
+                self._pulse_id = 0
+            Gtk.main_quit()
+
+        def set_banner(self, dot_kind, title, sub):
+            context = self.dot.get_style_context()
+            for name in ("zdmg-dot-on", "zdmg-dot-off", "zdmg-dot-warn",
+                         "zdmg-dot-err"):
+                context.remove_class(name)
+            context.add_class("zdmg-dot-" + dot_kind)
+            self.banner_title.set_text(title)
+            self.banner_sub.set_text(sub)
+
+        def set_note(self, text, kind="info"):
+            context = self.note.get_style_context()
+            for name in ("zdmg-note", "zdmg-note-ok", "zdmg-note-warn",
+                         "zdmg-note-err"):
+                context.remove_class(name)
+            context.add_class({"ok": "zdmg-note-ok",
+                               "warn": "zdmg-note-warn",
+                               "err": "zdmg-note-err"}.get(kind, "zdmg-note"))
+            self.note.set_text(text)
+
+        def selected_app(self):
+            row = self.app_list.get_selected_row()
+            if row is None:
+                return None
+            return getattr(row, "app", None)
+
+        def update_buttons(self):
+            ready = self.info is not None
+            self.folder_button.set_sensitive((not self.busy) and ready)
+            self.all_button.set_sensitive((not self.busy) and ready)
+            self.app_button.set_sensitive((not self.busy) and
+                                          self.selected_app() is not None)
+
+        def set_busy(self, busy):
+            self.busy = busy
+            self.choose_button.set_sensitive(not busy)
+            self.app_list.set_sensitive(not busy)
+            self.update_buttons()
+            if busy:
+                self.progress.show()
+                self.progress.pulse()
+                if not self._pulse_id:
+                    self._pulse_id = GLib.timeout_add(180, self._pulse)
+            else:
+                if self._pulse_id:
+                    GLib.source_remove(self._pulse_id)
+                    self._pulse_id = 0
+                self.progress.hide()
+
+        def _pulse(self):
+            if not self.alive or not self.busy:
+                self._pulse_id = 0
+                return False
+            self.progress.pulse()
+            return True
+
+        def clear_apps(self):
+            for child in self.app_list.get_children():
+                self.app_list.remove(child)
+
+        def show_info(self):
+            info = self.info
+            if info is None:
+                return
+            sub = "%s \u2014 %s image, %s" % (info["name"], info["kind"],
+                                              human_size(info["size"]))
+            count = len(info["apps"])
+            if count == 1:
+                self.set_banner("on", "1 macOS app found", sub)
+                self.set_note(APP_HELP, "info")
+            elif count > 1:
+                self.set_banner("on", "%d macOS apps found" % count, sub)
+                self.set_note(APP_HELP, "info")
+            else:
+                self.set_banner("off", "No macOS apps found", sub)
+                self.set_note("This image has no .app folders. Use Open "
+                              "folder to see its other files.", "info")
+
+        def populate_apps(self, info):
+            self.clear_apps()
+            first = None
+            for app in info["apps"]:
+                row = Gtk.ListBoxRow()
+                row.app = app
+                box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                              spacing=10)
+                box.set_border_width(4)
+                image = Gtk.Image.new_from_icon_name(
+                    "application-x-executable", Gtk.IconSize.LARGE_TOOLBAR)
+                image.set_pixel_size(24)
+                box.pack_start(image, False, False, 0)
+                name = Gtk.Label(label=app["name"], xalign=0)
+                name.get_style_context().add_class("zdmg-app-name")
+                name.set_ellipsize(3)
+                box.pack_start(name, True, True, 0)
+                size = Gtk.Label(label=human_size(app["size"]))
+                size.get_style_context().add_class("zdmg-app-size")
+                box.pack_end(size, False, False, 0)
+                row.add(box)
+                row.show_all()
+                row.get_style_context().add_class("zdmg-row")
+                self.app_list.add(row)
+                if first is None:
+                    first = row
+            if first is not None:
+                self.app_list.select_row(first)
+
+        def on_row_selected(self, _listbox, _row):
+            self.update_buttons()
+
+        # -- loading ------------------------------------------------------
+        def on_choose(self):
+            if self.busy:
+                return
+            dialog = Gtk.FileChooserDialog(
+                title="Choose a DMG file", transient_for=self,
+                action=Gtk.FileChooserAction.OPEN)
+            dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL,
+                               "Open", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            dialog.set_default_size(840, 500)
+            dialog.set_modal(True)
+            dialog.show_all()
+            dialog.resize(840, 500)
+            only = Gtk.FileFilter()
+            only.set_name("DMG disk images (*.dmg)")
+            only.add_pattern("*.dmg")
+            only.add_pattern("*.DMG")
+            dialog.add_filter(only)
+            every = Gtk.FileFilter()
+            every.set_name("All files")
+            every.add_pattern("*")
+            dialog.add_filter(every)
+            start = os.path.dirname(self.src) if self.src \
+                else os.path.expanduser("~/Downloads")
+            if not os.path.isdir(start):
+                start = os.path.expanduser("~")
+            dialog.set_current_folder(start)
+            filename = None
+            if dialog.run() == Gtk.ResponseType.OK:
+                filename = dialog.get_filename()
+            dialog.destroy()
+            if filename:
+                self.load_file(filename)
+
+        def load_file(self, path):
+            if self.busy:
+                return
+            path = os.path.abspath(path)
+            self.src = path
+            self.info = None
+            self.file_label.set_text(os.path.basename(path))
+            self.file_label.set_tooltip_text(path)
+            self.clear_apps()
+            self.set_busy(True)
+            self.set_banner("warn", "Reading\u2026",
+                            "Looking inside %s." % os.path.basename(path))
+            self.set_note("The DMG file is only read. Nothing is changed.",
+                          "info")
+            threading.Thread(target=self._load_worker, args=(path,),
+                             daemon=True).start()
+
+        def _load_worker(self, path):
+            try:
+                info = load_dmg(path)
+            except DmgError as error:
+                GLib.idle_add(self._load_done, path, None, str(error))
+                return
+            GLib.idle_add(self._load_done, path, info, None)
+
+        def _load_done(self, path, info, error):
+            if not self.alive or self.src != path:
+                return False
+            if error:
+                self.info = None
+                self.set_banner("err", "Cannot open this file",
+                                "It is not a DMG image that ZanOS can read.")
+                self.set_note(error, "err")
+            else:
+                self.info = info
+                self.populate_apps(info)
+                self.show_info()
+            self.set_busy(False)
+            return False
+
+        def on_drop(self, _widget, _context, _x, _y, data, _info, _time):
+            for uri in data.get_uris():
+                path = Gio.File.new_for_uri(uri).get_path()
+                if path and os.path.isfile(path):
+                    self.load_file(path)
+                    return True
+            return False
+
+        # -- open folder --------------------------------------------------
+        def open_folder(self):
+            if self.busy or self.info is None:
+                return
+            src = self.info["path"]
+            self.set_busy(True)
+            self.set_banner("warn", "Opening\u2026",
+                            "Extracting the files for the file manager.")
+            self.set_note("Keep this window open.", "info")
+            threading.Thread(target=self._open_worker, args=(src,),
+                             daemon=True).start()
+
+        def _open_worker(self, src):
+            try:
+                target = open_target(ensure_extracted(src))
+            except DmgError as error:
+                GLib.idle_add(self._open_done, src, None, str(error))
+                return
+            GLib.idle_add(self._open_done, src, target, None)
+
+        def _open_done(self, src, target, error):
+            if not self.alive or self.info is None or self.info["path"] != src:
+                return False
+            self.set_busy(False)
+            self.show_info()
+            if error:
+                self.set_note(error, "err")
+                self.show_error("Could not open the DMG", error)
+                return False
+            if not open_in_filemanager(target):
+                self.set_note("The files are in %s. No file manager could be "
+                              "opened." % target, "warn")
+            return False
+
+        # -- extract one app ----------------------------------------------
+        def extract_app_clicked(self):
+            if self.busy or self.info is None:
+                return
+            app = self.selected_app()
+            if app is None:
+                return
+            start = os.path.dirname(self.info["path"])
+            folder = choose_folder(self, "Extract %s to folder" % app["name"],
+                                   start)
+            if not folder:
+                return
+            os.makedirs(folder, exist_ok=True)
+            replace = False
+            target = os.path.join(folder, app["name"])
+            if os.path.lexists(target):
+                if not self.confirm_replace(target):
+                    return
+                replace = True
+            src = self.info["path"]
+            self.set_busy(True)
+            self.set_banner("warn", "Extracting\u2026",
+                            "Copying %s." % app["name"])
+            self.set_note("Keep this window open.", "info")
+            threading.Thread(
+                target=self._app_worker, args=(src, app, folder, replace),
+                daemon=True).start()
+
+        def _app_worker(self, src, app, folder, replace):
+            try:
+                target = extract_app(src, app, folder, replace=replace)
+            except DmgError as error:
+                GLib.idle_add(self._app_done, src, app, None, str(error))
+                return
+            GLib.idle_add(self._app_done, src, app, target, None)
+
+        def _app_done(self, src, app, target, error):
+            if not self.alive or self.info is None or self.info["path"] != src:
+                return False
+            self.set_busy(False)
+            self.show_info()
+            if error:
+                self.set_note(error, "err")
+                self.show_error("Could not extract the app", error)
+                return False
+            folder = os.path.dirname(target)
+            self.set_banner("on", "App extracted",
+                            "%s was saved." % app["name"])
+            self.set_note("You can try it with Run a macOS App (Darling).",
+                          "info")
+            self.show_done(
+                "App extracted",
+                "%s is ready in:\n%s\n\nYou can try it with Run a macOS App."
+                % (app["name"], folder), folder)
+            return False
+
+        # -- extract every file -------------------------------------------
+        def extract_all_clicked(self):
+            if self.busy or self.info is None:
+                return
+            start = os.path.dirname(self.info["path"])
+            folder = choose_folder(self, "Extract all files to folder", start)
+            if not folder:
+                return
+            os.makedirs(folder, exist_ok=True)
+            if os.listdir(folder) and not self.confirm_nonempty(folder):
+                return
+            src = self.info["path"]
+            self.set_busy(True)
+            self.set_banner("warn", "Extracting\u2026",
+                            "Copying the files from %s." % self.info["name"])
+            self.set_note("Keep this window open.", "info")
+            threading.Thread(target=self._all_worker, args=(src, folder),
+                             daemon=True).start()
+
+        def _all_worker(self, src, folder):
+            try:
+                code = extract_all(src, folder)
+            except DmgError as error:
+                GLib.idle_add(self._all_done, src, folder, None, str(error))
+                return
+            GLib.idle_add(self._all_done, src, folder, code, None)
+
+        def _all_done(self, src, folder, code, error):
+            if not self.alive or self.info is None or self.info["path"] != src:
+                return False
+            self.set_busy(False)
+            self.show_info()
+            if error:
+                self.set_note(error, "err")
+                self.show_error("Could not extract the files", error)
+                return False
+            self.set_banner("on", "Files extracted",
+                            "The files were saved in the folder you chose.")
+            note = "Some items could not be extracted." if code == 1 else ""
+            self.show_done(
+                "Files extracted",
+                "The files are in:\n%s%s" % (folder, ("\n\n" + note) if note
+                                             else ""), folder)
+            return False
+
+        # -- dialogs ------------------------------------------------------
+        def _dialog(self, kind, heading, body, buttons):
+            dialog = Gtk.MessageDialog(
+                transient_for=self, modal=True, message_type=kind,
+                buttons=Gtk.ButtonsType.NONE, text=heading)
+            dialog.set_title(TITLE)
+            dialog.format_secondary_text(body)
+            for label, response in buttons:
+                dialog.add_button(label, response)
+            dialog.set_default_response(buttons[-1][1])
+            response = dialog.run()
+            dialog.destroy()
+            return response
+
+        def show_error(self, heading, body):
+            self._dialog(Gtk.MessageType.ERROR, heading, body,
+                         [("Close", Gtk.ResponseType.CLOSE)])
+
+        def show_done(self, heading, body, folder):
+            response = self._dialog(Gtk.MessageType.INFO, heading, body,
+                                    [("Close", Gtk.ResponseType.CLOSE),
+                                     ("Open folder", 1)])
+            if response == 1:
+                open_in_filemanager(folder)
+
+        def confirm_replace(self, target):
+            response = self._dialog(
+                Gtk.MessageType.QUESTION, "Replace the existing app?",
+                "%s already exists:\n%s\n\nReplace it with the copy from "
+                "this DMG?" % (os.path.basename(target), target),
+                [("Cancel", Gtk.ResponseType.CANCEL), ("Replace", 1)])
+            return response == 1
+
+        def confirm_nonempty(self, folder):
+            response = self._dialog(
+                Gtk.MessageType.QUESTION, "Use a folder that is not empty?",
+                "Files with the same names in %s will be replaced." % folder,
+                [("Cancel", Gtk.ResponseType.CANCEL), ("Continue", 1)])
+            return response == 1
+
+
+def gui_main(initial=None):
+    if not HAVE_GTK:
+        sys.stderr.write("zanos-dmg: the window needs GTK 3 (python3-gi and "
+                         "gir1.2-gtk-3.0).\n")
+        return 1
+    window = DmgWindow(initial)
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

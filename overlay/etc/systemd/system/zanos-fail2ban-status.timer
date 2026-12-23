@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the Fail2Ban state for Server Setup up to date
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

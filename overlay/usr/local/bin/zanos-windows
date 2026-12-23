@@ -1,0 +1,168 @@
+#!/bin/bash
+# ZanOS Windows - run Windows programs on this computer.
+#
+# This uses Wine, a compatibility layer that implements the Windows API on
+# Linux. It runs 64-bit and 32-bit Windows programs without a virtual machine
+# or a copy of Windows. Many programs work; some do not, for example programs
+# that need kernel drivers or anti-cheat software.
+#
+# The Windows drive C: is in ~/.wine/drive_c. Your home folder and /tmp are
+# shared with ZanOS.
+#
+#   zanos-windows                  open a Windows command prompt (cmd.exe)
+#   zanos-windows COMMAND [ARGS]   run a Windows command, e.g. notepad
+#   zanos-windows --program [PATH] run a Windows program file (.exe)
+#   zanos-windows --config         open the Wine configuration window
+#   zanos-windows --help           show this text
+set -u
+
+usage() {
+  cat <<'EOF'
+ZanOS Windows - run Windows programs with Wine
+
+  zanos-windows                  open a Windows command prompt (cmd.exe)
+  zanos-windows COMMAND [ARGS]   run a Windows command (for example: notepad)
+  zanos-windows --program [PATH] run a Windows program file (.exe); without
+                                 PATH a file dialog opens
+  zanos-windows --config         open the Wine configuration window
+  zanos-windows --help           show this text
+
+The Windows drive C: is in ~/.wine/drive_c. Your home folder and /tmp are
+shared with ZanOS. Some Windows programs do not work in this layer.
+EOF
+}
+
+fail() {
+  printf 'zanos-windows: %s\n' "$1" >&2
+  if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_WINDOWS_IN_TERM:-0}" != 1 ] &&
+     command -v zenity >/dev/null 2>&1; then
+    zenity --error --title="Windows" --text="$1" 2>/dev/null
+  fi
+  exit 1
+}
+
+if ! command -v wine >/dev/null 2>&1; then
+  fail "The Windows layer is not installed in this image.
+Rebuild the image to add it."
+fi
+
+# Do not ask to download Wine Mono or Gecko on the first start.
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+
+# Quote words for a shell command line.
+quote_cmd() {
+  local out="" a
+  for a in "$@"; do out="$out $(printf '%q' "$a")"; done
+  printf '%s' "${out# }"
+}
+
+# Run a command line in a terminal window, so its output stays on the screen.
+run_in_terminal() {
+  local title="$1" cmd="$2"
+  local script
+  script="$(mktemp /tmp/zanos-windows-term.XXXXXX.sh)" ||
+    fail "Could not make a start script in /tmp."
+  {
+    printf '#!/bin/bash\n'
+    printf 'echo "ZanOS Windows (Wine)"\n'
+    printf 'echo\n'
+    printf '%s\n' "$cmd"
+    printf 'rc=$?\n'
+    printf 'rm -f -- %q\n' "$script"
+    printf 'echo\n'
+    printf 'echo "Closed (exit $rc)."\n'
+  } > "$script"
+  chmod 755 "$script"
+  export ZANOS_WINDOWS_IN_TERM=1
+  exec xfce4-terminal --title="$title" --geometry=100x30 --hold \
+    --command="$script"
+}
+
+# A Windows program starts with the letters MZ. A script or a Linux program
+# would only give a confusing error, so check the header first.
+is_windows_program() {
+  python3 - "$1" <<'PY'
+import sys
+
+try:
+    with open(sys.argv[1], "rb") as handle:
+        magic = handle.read(2)
+except OSError:
+    raise SystemExit(1)
+sys.exit(0 if magic == b"MZ" else 1)
+PY
+}
+
+start_program() {
+  local path="$1"; shift
+  if [ ! -f "$path" ]; then
+    fail "No such file: $path"
+  fi
+  if ! is_windows_program "$path"; then
+    fail "This is not a Windows program:
+$path
+
+A Windows program starts with the letters MZ."
+  fi
+  exec wine "$path" "$@"
+}
+
+case "${1:-}" in
+  "" )
+    # Windows command prompt.
+    if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_WINDOWS_IN_TERM:-0}" != 1 ] &&
+       command -v xfce4-terminal >/dev/null 2>&1; then
+      run_in_terminal "Windows (ZanOS)" "/usr/local/bin/zanos-windows"
+    fi
+    echo "ZanOS Windows console (Wine)"
+    echo "Type a Windows command, or exit. Try: ver   dir   notepad"
+    echo
+    exec wine cmd.exe
+    ;;
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  --config)
+    exec winecfg
+    ;;
+  --program)
+    shift
+    path="${1:-}"
+    if [ -z "$path" ]; then
+      path="$(zenity --file-selection --title="Pick a Windows program" \
+                --file-filter="Windows programs (*.exe) | *.exe" \
+                --file-filter="All files | *" 2>/dev/null)" || exit 1
+      [ -n "$path" ] || exit 1
+    else
+      shift
+    fi
+    if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_WINDOWS_IN_TERM:-0}" != 1 ] &&
+       command -v xfce4-terminal >/dev/null 2>&1; then
+      run_in_terminal "Windows - $(basename "$path")" \
+        "$(quote_cmd /usr/local/bin/zanos-windows --program "$path" "$@")"
+    fi
+    start_program "$path" "$@"
+    ;;
+  --*)
+    fail "Unknown option: $1
+Try: zanos-windows --help"
+    ;;
+  *)
+    if [ -f "$1" ]; then
+      path="$1"; shift
+      if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_WINDOWS_IN_TERM:-0}" != 1 ] &&
+         command -v xfce4-terminal >/dev/null 2>&1; then
+        run_in_terminal "Windows - $(basename "$path")" \
+          "$(quote_cmd /usr/local/bin/zanos-windows --program "$path" "$@")"
+      fi
+      start_program "$path" "$@"
+    fi
+    if [ -n "${DISPLAY:-}" ] && [ "${ZANOS_WINDOWS_IN_TERM:-0}" != 1 ] &&
+       command -v xfce4-terminal >/dev/null 2>&1; then
+      run_in_terminal "Windows - $1" \
+        "$(quote_cmd /usr/local/bin/zanos-windows "$@")"
+    fi
+    exec wine "$@"
+    ;;
+esac

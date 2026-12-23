@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ZanOS Global Menu Setup
+Exec=/usr/local/bin/zanos-appmenu-setup
+Hidden=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

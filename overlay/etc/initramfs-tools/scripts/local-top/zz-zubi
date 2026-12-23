@@ -1,0 +1,442 @@
+#!/bin/sh
+# ZanOS Zubi: boot ZanOS from a file on a Windows NTFS disk.
+#
+# Kernel command line:
+#   root=/dev/loop0 rootfstype=ext4 rw fastboot zanos.zubi=/ZanOS/disks/root.disk
+#   [zanos.zubihost=UUID=<NTFS volume UUID>]
+#
+# On the first start /ZanOS/disks/root.disk does not exist. This script
+# creates it, copies the system from /ZanOS/install/filesystem.squashfs
+# into it, makes the user account from /ZanOS/zubi.conf, and leaves it
+# attached as /dev/loop0 so the normal start scripts mount it as /.
+
+PREREQ=""
+prereqs()
+{
+    echo "$PREREQ"
+}
+case "$1" in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+. /scripts/functions
+
+ZUBI_PATH=
+ZUBI_HOST=
+for x in $(cat /proc/cmdline); do
+    case "$x" in
+        zanos.zubi=*) ZUBI_PATH="${x#zanos.zubi=}" ;;
+        zanos.zubihost=*) ZUBI_HOST="${x#zanos.zubihost=}" ;;
+    esac
+done
+[ -n "$ZUBI_PATH" ] || exit 0
+
+HOST_MNT=/run/zubi-host
+ROOT_MNT=/run/zubi-root
+SQ_MNT=/run/zubi-squash
+DISK_PATH="$HOST_MNT$ZUBI_PATH"
+ZUBI_LOG="$HOST_MNT/ZanOS/zubi-boot.log"
+ZUBI_ERR="$HOST_MNT/ZanOS/zubi-last-error.txt"
+LOG_READY=
+
+zubi_time()
+{
+    date -u '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo "unknown time"
+}
+
+say()
+{
+    echo "ZanOS Zubi: $*"
+    if [ -n "$LOG_READY" ]; then
+        printf '%s ZanOS Zubi: %s\n' "$(zubi_time)" "$*" >> "$ZUBI_LOG" 2>/dev/null || true
+    fi
+}
+
+fail()
+{
+    echo
+    echo "ZanOS Zubi: ERROR: $*"
+    echo
+    if [ -n "$LOG_READY" ]; then
+        {
+            printf '%s ZanOS Zubi: ERROR: %s\n' "$(zubi_time)" "$*"
+            printf '\n--- /proc/cmdline ---\n'
+            cat /proc/cmdline 2>/dev/null || true
+            printf '\n--- dmesg (last 200 lines) ---\n'
+            dmesg 2>/dev/null | tail -n 200 || true
+        } >> "$ZUBI_ERR" 2>/dev/null || true
+        printf '%s ZanOS Zubi: ERROR: %s\n' "$(zubi_time)" "$*" >> "$ZUBI_LOG" 2>/dev/null || true
+        echo "ZanOS Zubi: The error text is saved in C:\\ZanOS\\zubi-last-error.txt."
+        echo "ZanOS Zubi: The boot log is saved in C:\\ZanOS\\zubi-boot.log."
+        sync
+    fi
+    panic "$*"
+}
+
+# The zz-zubi hook copies the full tools into the start image under these
+# names. The busybox copies at /usr/sbin (mke2fs, chroot, blkid) do not have
+# the options this script needs.
+ZUBI_MKE2FS=/usr/local/sbin/zanos-zubi-mke2fs
+ZUBI_CHROOT=/usr/local/sbin/zanos-zubi-chroot
+ZUBI_BLKID=/usr/local/sbin/zanos-zubi-blkid
+[ -x "$ZUBI_MKE2FS" ] || ZUBI_MKE2FS=mke2fs
+[ -x "$ZUBI_CHROOT" ] || ZUBI_CHROOT=chroot
+[ -x "$ZUBI_BLKID" ] || ZUBI_BLKID=blkid
+
+find_host_uuid()
+{
+    uuid="$1"
+    i=0
+    while [ "$i" -lt 30 ]; do
+        for d in "/dev/disk/by-uuid/$uuid" "/dev/disk/by-uuid/$(echo "$uuid" | tr 'A-F' 'a-f')"; do
+            if [ -b "$d" ]; then
+                echo "$d"
+                return 0
+            fi
+        done
+        i=$((i + 1))
+        sleep 1
+    done
+    return 1
+}
+
+# Mount the Windows NTFS disk read-only to look for the ZanOS folder.
+probe_mount()
+{
+    dev="$1"
+    mkdir -p /run/zubi-probe
+    if mount -t ntfs3 -o ro,noatime "$dev" /run/zubi-probe 2>/dev/null; then
+        return 0
+    fi
+    if /usr/bin/ntfs-3g -o ro,noatime "$dev" /run/zubi-probe 2>/dev/null; then
+        return 0
+    fi
+    # The volume may be hibernated (Windows Fast Startup) or dirty. ntfs-3g
+    # can still read it with force / remove_hiberfile.
+    if /usr/bin/ntfs-3g -o ro,noatime,force,remove_hiberfile "$dev" /run/zubi-probe 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+probe_umount()
+{
+    umount /run/zubi-probe 2>/dev/null || true
+}
+
+find_host()
+{
+    if [ -n "$ZUBI_HOST" ]; then
+        case "$ZUBI_HOST" in
+            UUID=*)
+                d="$(find_host_uuid "${ZUBI_HOST#UUID=}")"
+                if [ -n "$d" ] && [ -b "$d" ]; then
+                    echo "$d"
+                    return 0
+                fi
+                ;;
+            /dev/*)
+                if [ -b "$ZUBI_HOST" ]; then
+                    echo "$ZUBI_HOST"
+                    return 0
+                fi
+                ;;
+        esac
+    fi
+
+    # Look at each NTFS partition for the file or the install folder.
+    for dev in /dev/sd*[0-9]* /dev/hd*[0-9]* /dev/vd*[0-9]* \
+               /dev/xvd*[0-9]* /dev/nvme*n*p* /dev/mmcblk*p*; do
+        [ -b "$dev" ] || continue
+        fs="$("$ZUBI_BLKID" -o value -s TYPE "$dev" 2>/dev/null)"
+        [ "$fs" = "ntfs" ] || continue
+        if probe_mount "$dev"; then
+            if [ -e "/run/zubi-probe$ZUBI_PATH" ] ||
+               [ -e "/run/zubi-probe/ZanOS/install/filesystem.squashfs" ]; then
+                probe_umount
+                echo "$dev"
+                return 0
+            fi
+            probe_umount
+        fi
+    done
+    return 1
+}
+
+mount_host()
+{
+    dev="$1"
+    mkdir -p "$HOST_MNT"
+    modprobe ntfs3 2>/dev/null || true
+    if mount -t ntfs3 -o rw,noatime "$dev" "$HOST_MNT" 2>/dev/null; then
+        return 0
+    fi
+    if /usr/bin/ntfs-3g -o rw,noatime,big_writes "$dev" "$HOST_MNT" 2>/dev/null; then
+        return 0
+    fi
+    if /usr/bin/ntfs-3g -o rw,noatime "$dev" "$HOST_MNT" 2>/dev/null; then
+        return 0
+    fi
+    # Windows Fast Startup / hibernation leaves the NTFS volume hibernated.
+    # ntfs-3g can clear the hibernation file and mount it read-write.
+    if /usr/bin/ntfs-3g -o rw,noatime,big_writes,force,remove_hiberfile \
+            "$dev" "$HOST_MNT" 2>/dev/null; then
+        return 0
+    fi
+    if /usr/bin/ntfs-3g -o rw,noatime,force,remove_hiberfile \
+            "$dev" "$HOST_MNT" 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+say "Looking for the Windows disk..."
+HOST_DEV="$(find_host)"
+[ -n "$HOST_DEV" ] ||
+    fail "The Windows disk with /ZanOS was not found. Start Windows, shut it down fully (turn off Fast Startup), then try again. Make sure the disk is not a dynamic disk or Storage Space."
+say "Found the Windows disk on $HOST_DEV."
+
+if ! mount_host "$HOST_DEV"; then
+    fail "Could not open the Windows disk for writing. This usually means Windows Fast Startup or hibernation is on, or the disk is dirty. Start Windows, turn off Fast Startup, shut down fully (not restart), and run 'chkdsk /f' on the disk."
+fi
+
+# Keep the boot messages and the exact error text on the Windows disk, so a
+# TPM, BitLocker or other error can be read later from Windows.
+mkdir -p "$HOST_MNT/ZanOS" 2>/dev/null || true
+: > "$ZUBI_LOG" 2>/dev/null || true
+if [ -f "$ZUBI_LOG" ]; then
+    LOG_READY=1
+    {
+        printf 'ZanOS Zubi boot log\n'
+        printf 'Time: %s\n' "$(zubi_time)"
+        printf 'Kernel: %s\n' "$(uname -r 2>/dev/null || echo unknown)"
+        printf 'Cmdline: %s\n\n' "$(cat /proc/cmdline 2>/dev/null || true)"
+    } >> "$ZUBI_LOG" 2>/dev/null || true
+    rm -f "$ZUBI_ERR" 2>/dev/null || true
+fi
+say "Windows disk is open at /host."
+
+# Keep loop0 for the root file; use loop1 for the install squashfs.
+modprobe loop 2>/dev/null || true
+udevadm settle 2>/dev/null || true
+
+if [ -f "$DISK_PATH" ] && [ -s "$DISK_PATH" ]; then
+    fstype="$("$ZUBI_BLKID" -o value -s TYPE "$DISK_PATH" 2>/dev/null)"
+    [ "$fstype" = "ext4" ] ||
+        fail "$ZUBI_PATH is not a ZanOS disk file. Run Uninstall-ZanOS on Windows and install ZanOS again."
+    if losetup /dev/loop0 >/dev/null 2>&1; then
+        fail "/dev/loop0 is already in use."
+    fi
+    losetup /dev/loop0 "$DISK_PATH" ||
+        fail "Could not attach $ZUBI_PATH."
+    say "Starting ZanOS from $ZUBI_PATH."
+    exit 0
+fi
+
+# ------------------------------------------------------------
+#  First start: make root.disk and copy ZanOS into it
+# ------------------------------------------------------------
+say "First start: ZanOS will now be installed in $ZUBI_PATH. This takes several minutes."
+
+CONF="$HOST_MNT/ZanOS/zubi.conf"
+[ -f "$CONF" ] ||
+    fail "Missing /ZanOS/zubi.conf. Run Install-ZanOS on Windows again."
+SQ_FILE="$HOST_MNT/ZanOS/install/filesystem.squashfs"
+[ -f "$SQ_FILE" ] ||
+    fail "Missing /ZanOS/install/filesystem.squashfs. Run Install-ZanOS on Windows again."
+
+# Read the settings written by Install-ZanOS on Windows.
+CF_USER=
+CF_FULLNAME=
+CF_HOSTNAME=
+CF_PASSWORD=
+CF_SIZE=
+while IFS= read -r line || [ -n "$line" ]; do
+    line="$(printf '%s' "$line" | tr -d '\r')"
+    case "$line" in
+        ''|'#'*) continue ;;
+    esac
+    key="${line%%=*}"
+    val="${line#*=}"
+    case "$key" in
+        username) CF_USER="$val" ;;
+        fullname) CF_FULLNAME="$val" ;;
+        hostname) CF_HOSTNAME="$val" ;;
+        password) CF_PASSWORD="$val" ;;
+        size_mb) CF_SIZE="$val" ;;
+    esac
+done < "$CONF"
+
+case "$CF_USER" in
+    ''|*[!a-z0-9_-]*|[0-9_-]*)
+        fail "The user name in zubi.conf is not valid: $CF_USER (use lowercase letters, numbers, - and _)." ;;
+esac
+case "$CF_HOSTNAME" in
+    ''|*[!A-Za-z0-9-]*|[!A-Za-z0-9]*)
+        fail "The computer name in zubi.conf is not valid: $CF_HOSTNAME" ;;
+esac
+[ -n "$CF_PASSWORD" ] || fail "The password in zubi.conf is empty."
+[ -n "$CF_FULLNAME" ] || CF_FULLNAME="$CF_USER"
+case "$CF_SIZE" in
+    ''|*[!0-9]*) fail "The disk size in zubi.conf is not valid: $CF_SIZE" ;;
+esac
+
+# Mount the system image first, to see how much room the files need.
+mkdir -p "$SQ_MNT" "$ROOT_MNT"
+if [ ! -b /dev/loop1 ]; then
+    mknod /dev/loop1 b 7 1 2>/dev/null || true
+fi
+losetup /dev/loop1 "$SQ_FILE" 2>/dev/null ||
+    fail "Could not attach the ZanOS system image."
+if ! mount -t squashfs -o ro "$SQ_FILE" "$SQ_MNT" 2>/dev/null; then
+    mount -t squashfs -o ro /dev/loop1 "$SQ_MNT" 2>/dev/null ||
+        fail "Could not mount the ZanOS system image."
+fi
+
+# The files in the squashfs take about SQ_MB megabytes.
+SQ_MB="$(du -sm "$SQ_MNT" 2>/dev/null | awk '{print $1}')"
+case "$SQ_MB" in
+    ''|*[!0-9]*) SQ_MB=17000 ;;
+esac
+NEED_MB=$((SQ_MB + 1024))
+if [ "$CF_SIZE" -lt "$NEED_MB" ]; then
+    umount "$SQ_MNT" 2>/dev/null || true
+    losetup -d /dev/loop1 2>/dev/null || true
+    fail "The disk size $((CF_SIZE / 1024)) GB is too small. ZanOS needs at least $(((NEED_MB + 1023) / 1024)) GB. Run Install-ZanOS on Windows again and pick a larger size."
+fi
+
+AVAIL_MB="$(df -Pm "$HOST_MNT" 2>/dev/null | awk 'NR==2 {print $4}')"
+case "$AVAIL_MB" in
+    ''|*[!0-9]*) AVAIL_MB=999999 ;;
+esac
+if [ "$AVAIL_MB" -lt "$SQ_MB" ]; then
+    umount "$SQ_MNT" 2>/dev/null || true
+    losetup -d /dev/loop1 2>/dev/null || true
+    fail "The Windows disk does not have enough free space. Free some space and install again."
+fi
+
+mkdir -p "$(dirname "$DISK_PATH")"
+if ! truncate -s "${CF_SIZE}M" "$DISK_PATH"; then
+    umount "$SQ_MNT" 2>/dev/null || true
+    losetup -d /dev/loop1 2>/dev/null || true
+    fail "Could not make $ZUBI_PATH. Check free space on the Windows disk."
+fi
+
+say "Making the ext4 file system in $ZUBI_PATH..."
+if ! "$ZUBI_MKE2FS" -q -t ext4 -F -L ZanOS-Zubi "$DISK_PATH"; then
+    umount "$SQ_MNT" 2>/dev/null || true
+    losetup -d /dev/loop1 2>/dev/null || true
+    rm -f "$DISK_PATH"
+    fail "Could not make the file system in $ZUBI_PATH."
+fi
+
+if [ ! -b /dev/loop0 ]; then
+    mknod /dev/loop0 b 7 0 2>/dev/null || true
+fi
+if losetup /dev/loop0 >/dev/null 2>&1; then
+    fail "/dev/loop0 is already in use."
+fi
+losetup /dev/loop0 "$DISK_PATH" ||
+    fail "Could not attach $ZUBI_PATH."
+
+if ! mount -t ext4 "$DISK_PATH" "$ROOT_MNT" 2>/dev/null; then
+    mount -t ext4 /dev/loop0 "$ROOT_MNT" 2>/dev/null ||
+        fail "Could not mount the new file system."
+fi
+
+say "Copying the ZanOS system files (~${SQ_MB} MB). This takes several minutes..."
+if ! rsync -aHAX --numeric-ids --info=progress2 \
+      --exclude=/proc/* --exclude=/sys/* --exclude=/dev/* --exclude=/run/* \
+      --exclude=/tmp/* --exclude=/media/* --exclude=/mnt/* --exclude=/lost+found/* \
+      --exclude=/home/zanos \
+      "$SQ_MNT/" "$ROOT_MNT/"; then
+    fail "Copying the system files failed. Run Install-ZanOS on Windows again."
+fi
+
+say "Setting up the account and the computer name..."
+"$ZUBI_CHROOT" "$ROOT_MNT" /usr/sbin/userdel -r zanos >/dev/null 2>&1 || true
+if grep -q '^zanos:' "$ROOT_MNT/etc/passwd"; then
+    "$ZUBI_CHROOT" "$ROOT_MNT" /usr/sbin/userdel zanos >/dev/null 2>&1 || true
+fi
+if grep -q '^zanos:' "$ROOT_MNT/etc/passwd"; then
+    fail "Could not remove the live account zanos."
+fi
+
+if ! "$ZUBI_CHROOT" "$ROOT_MNT" /usr/sbin/useradd -m -s /bin/bash \
+      -G sudo,audio,video,plugdev,netdev,cdrom "$CF_USER"; then
+    fail "Could not make the account $CF_USER."
+fi
+if ! printf '%s:%s\n%s:%s\n' "$CF_USER" "$CF_PASSWORD" root "$CF_PASSWORD" |
+     "$ZUBI_CHROOT" "$ROOT_MNT" /usr/sbin/chpasswd; then
+    fail "Could not set the password."
+fi
+"$ZUBI_CHROOT" "$ROOT_MNT" /usr/sbin/usermod -aG adm,systemd-journal "$CF_USER" >/dev/null 2>&1 || true
+
+printf '%s\n' "$CF_HOSTNAME" > "$ROOT_MNT/etc/hostname"
+cat > "$ROOT_MNT/etc/hosts" <<EOF
+127.0.0.1	localhost
+127.0.1.1	$CF_HOSTNAME.local $CF_HOSTNAME
+::1	localhost ip6-localhost ip6-loopback
+EOF
+if [ -f "$ROOT_MNT/etc/mailname" ]; then
+    printf '%s\n' "$CF_HOSTNAME" > "$ROOT_MNT/etc/mailname"
+fi
+if [ -f "$ROOT_MNT/etc/mail/local-host-names" ]; then
+    printf '%s\n' "$CF_HOSTNAME" > "$ROOT_MNT/etc/mail/local-host-names"
+fi
+cat > "$ROOT_MNT/etc/fstab" <<'EOF'
+# ZanOS Zubi: the root file system is in /ZanOS/disks/root.disk on the
+# Windows disk. The start image mounts it and moves the Windows disk to /host.
+tmpfs	/tmp	tmpfs	defaults,noatime	0	0
+EOF
+
+HOST_UUID="$("$ZUBI_BLKID" -o value -s UUID "$HOST_DEV" 2>/dev/null | tr -d ' \n')"
+cat > "$ROOT_MNT/etc/default/zanos-zubi" <<EOF
+# Written by the ZanOS Zubi first start. Used by zanos-zubi-update-grub.
+ZANOS_ZUBI_PATH=$ZUBI_PATH
+ZANOS_WUBI_UUID=$HOST_UUID
+EOF
+
+mkdir -p "$ROOT_MNT/boot/grub"
+if [ -x "$ROOT_MNT/usr/local/sbin/zanos-zubi-update-grub" ]; then
+    if ! "$ZUBI_CHROOT" "$ROOT_MNT" /usr/local/sbin/zanos-zubi-update-grub; then
+        fail "Could not write the boot menu."
+    fi
+else
+    fail "The ZanOS boot helper is missing from the image."
+fi
+
+# Enable the shutdown helper so the root file system is remounted read-only
+# before systemd-shutdown stops ntfs-3g. Do this while the new file system
+# file is still mounted; after the umount these paths are not on root.disk.
+if [ -f "$ROOT_MNT/etc/systemd/system/zanos-zubi-shutdown.service" ]; then
+    mkdir -p "$ROOT_MNT/etc/systemd/system/multi-user.target.wants"
+    ln -sf /etc/systemd/system/zanos-zubi-shutdown.service \
+        "$ROOT_MNT/etc/systemd/system/multi-user.target.wants/zanos-zubi-shutdown.service"
+fi
+
+# Enable the grow helper so a Windows-side resize is applied on the next boot.
+if [ -f "$ROOT_MNT/etc/systemd/system/zanos-zubi-grow.service" ]; then
+    mkdir -p "$ROOT_MNT/etc/systemd/system/multi-user.target.wants"
+    ln -sf /etc/systemd/system/zanos-zubi-grow.service \
+        "$ROOT_MNT/etc/systemd/system/multi-user.target.wants/zanos-zubi-grow.service"
+fi
+
+# Write the settings where the installed system can read them, if needed.
+sync
+
+umount "$SQ_MNT" 2>/dev/null || true
+losetup -d /dev/loop1 2>/dev/null || true
+umount "$ROOT_MNT" 2>/dev/null || true
+
+# The install files are no longer needed after the copy.
+rm -rf "$HOST_MNT/ZanOS/install"
+rm -f "$CONF"
+rm -f "$HOST_MNT/ZanOS/winboot/install.cfg"
+sync
+
+say "Installation finished (user $CF_USER). Starting installed ZanOS..."
+exit 0

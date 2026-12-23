@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Android
+Comment=Run Android apps on ZanOS (Waydroid)
+Exec=/usr/local/bin/zanos-android
+Icon=phone
+Terminal=false
+Categories=System;
+StartupNotify=true
+EOF

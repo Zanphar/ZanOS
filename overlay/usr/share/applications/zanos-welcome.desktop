@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ZanOS Welcome
+Comment=First steps on ZanOS
+Exec=firefox-esr /usr/share/zanos/welcome.html
+Icon=help-browser
+Terminal=false
+Categories=System;

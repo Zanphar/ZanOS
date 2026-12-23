@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Run a FreeBSD Program
+Comment=Start a FreeBSD program file with bsdulator
+Exec=zanos-freebsd --program %f
+Icon=application-x-executable
+Terminal=false
+Categories=System;Utility;
+Keywords=FreeBSD;BSD;bsdulator;program;

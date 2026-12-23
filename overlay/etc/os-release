@@ -1,0 +1,11 @@
+PRETTY_NAME="ZanOS 1.1 (Northern Lights)"
+NAME="ZanOS"
+VERSION_ID="1.1"
+VERSION="1.1 (Northern Lights)"
+VERSION_CODENAME=northernlights
+ID=zanos
+ID_LIKE=debian
+HOME_URL="https://zanos.local/"
+SUPPORT_URL="https://zanos.local/help"
+BUG_REPORT_URL="https://zanos.local/bugs"
+UBUNTU_CODENAME=bookworm

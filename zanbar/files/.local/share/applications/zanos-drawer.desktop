@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=App Drawer
+Comment=Show all programs in one grid
+Exec=zanos-drawer
+Icon=/usr/share/zanos/zanos-apps.png
+Terminal=false
+Categories=System;Utility;
+Keywords=launchpad;apps;drawer;
+NoDisplay=true

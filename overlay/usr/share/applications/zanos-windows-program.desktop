@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Run a Windows Program
+Comment=Start a Windows program (.exe) with Wine
+Exec=zanos-windows --program %f
+Icon=application-x-executable
+Terminal=false
+Categories=System;Utility;
+Keywords=Windows;Wine;exe;program;
+MimeType=application/x-msdownload;application/vnd.microsoft.portable-executable;

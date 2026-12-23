@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>application-x-executable</icon>
+	<name>Run a macOS App</name>
+	<unique-id>1700000000000000-1</unique-id>
+	<command>zanos-darwin --app %f</command>
+	<description>Start the macOS app in this .app folder with Darling</description>
+	<range></range>
+	<patterns>*.app</patterns>
+	<directories/>
+</action>
+</actions>

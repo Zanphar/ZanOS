@@ -1,0 +1,40 @@
+---
+componentName:   zanos
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 800px,580px
+windowPlacement: center
+
+strings:
+    productName:         ZanOS
+    shortProductName:    ZanOS
+    version:             1.1 (Northern Lights)
+    shortVersion:        1.1
+    versionedName:       ZanOS 1.1 (Northern Lights)
+    shortVersionedName:  ZanOS 1.1
+    bootloaderEntryName: ZanOS
+    productUrl:          ""
+    supportUrl:          ""
+    knownIssuesUrl:      ""
+    releaseNotesUrl:     ""
+    donateUrl:           ""
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "zanos-logo.png"
+    productIcon:         "zanos-logo.png"
+    productWelcome:      "installer-welcome.png"
+
+slideshow:               "show.qml"
+
+style:
+   SidebarBackground:    "#26475b"
+   SidebarText:          "#FFFFFF"
+   SidebarTextCurrent:   "#fbfbfb"
+   SidebarBackgroundCurrent: "#265370"
+
+slideshowAPI: 2

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=User Accounts
+Comment=Add, change or remove the accounts on this computer
+Exec=/usr/local/bin/zanos-users
+Icon=system-users
+Terminal=false
+StartupNotify=true
+Categories=System;
+Keywords=users;accounts;account;password;login;add;remove;modify;

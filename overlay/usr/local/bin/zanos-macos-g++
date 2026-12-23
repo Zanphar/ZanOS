@@ -1,0 +1,22 @@
+#!/bin/bash
+# ZanOS macOS C++ compiler - build a C++ program for macOS.
+# Uses the Zig C++ compiler in /opt/zig, which includes macOS headers and a
+# Mach-O linker, so no Apple SDK is needed. The program is made for Intel
+# (x86-64) Macs. Put --arm64 first to make an Apple Silicon (arm64) program.
+#
+#   zanos-macos-g++ hello.cpp -o hello
+#   zanos-macos-g++ --arm64 hello.cpp -o hello
+set -u
+ZIG=/opt/zig/zig
+if [ ! -x "$ZIG" ]; then
+  echo "zanos-macos-g++: the macOS compiler is not installed in this image." >&2
+  exit 1
+fi
+target=x86_64-macos
+case "${1:-}" in
+  --arm64) target=aarch64-macos; shift ;;
+  --help|-h)
+    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0 ;;
+esac
+exec "$ZIG" c++ -target "$target" "$@"

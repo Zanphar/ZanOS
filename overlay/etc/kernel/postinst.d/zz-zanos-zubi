@@ -1,0 +1,7 @@
+#!/bin/sh
+# After a kernel package update on a ZanOS Zubi install, write the boot menu
+# with the new kernel. Does nothing on a normal disk install.
+[ -f /etc/default/zanos-zubi ] || exit 0
+[ -x /usr/local/sbin/zanos-zubi-update-grub ] || exit 0
+/usr/local/sbin/zanos-zubi-update-grub || true
+exit 0

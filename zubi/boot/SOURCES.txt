@@ -1,0 +1,51 @@
+ZanOS Zubi boot files
+
+wubildr.cfg, wubildr-bootstrap.cfg, install.cfg
+    Written for ZanOS. GPL-2.0-or-later, like GRUB.
+
+sbat.csv
+    SBAT metadata for the UEFI GRUB core (upstream GRUB 2.14 entry).
+
+grubx64.efi (UEFI)
+    Built with GRUB 2.14 from the official source (grub-2.14.tar.xz,
+    https://ftp.gnu.org/gnu/grub/, SHA-256
+    bc8d3c73535b8838d8c8e2654d73edc4e6ae8c8acdb45d5df5dc9a1547446d43) and the
+    files above. GRUB 2.14 does not register its NTFS driver when UEFI Secure
+    Boot puts GRUB in lockdown mode, so the UEFI core is built with
+    grub-2.14-ntfs-lockdown.patch: the ntfs module always registers the file
+    system, as it did in older GRUB releases. Zubi keeps root.disk and the
+    install files on the Windows NTFS disk, so GRUB must be able to read NTFS
+    with Secure Boot on. To rebuild, run ../build-boot.sh on Debian or Ubuntu
+    as root; it downloads and builds the patched GRUB once (in
+    /root/grub-build) and needs build-essential bison flex gettext pkg-config
+    libdevmapper-dev libfuse3-dev libfreetype-dev libefivar-dev libefiboot-dev
+    liblzma-dev uuid-dev python3 sbsigntool openssl curl tar patch. The script
+    builds grubx64.efi with SBAT data and then signs it with the ZanOS Machine
+    Owner Key (MOK) using sbsign. Set MOK_KEY to the path of the MOK private
+    key (default /root/zanos-mok/MOK.key); the matching certificate is MOK.cer.
+    The build stops if the signature does not check. ../build.sh boot and every
+    ISO build run this step; enrol MOK.cer in MokManager on first start.
+
+wubildr (BIOS)
+    Built with the distribution's GRUB 2.14 grub-mkimage (grub-pc-bin) and the
+    i386-pc modules from the files above. BIOS GRUB does not use lockdown, so
+    its ntfs module works without the patch. The script also builds a BIOS core
+    and signs grubx64.efi with the same MOK.
+
+shimx64.efi, mmx64.efi
+    From the Debian 13 packages shim-signed 1.51~1+deb13u1+16.1-2~deb13u1
+    (usr/lib/shim/shimx64.efi.signed, Microsoft-signed) and
+    shim-helpers-amd64-signed 1+16.1+2~deb13u1 (usr/lib/shim/mmx64.efi.signed,
+    Debian-signed MokManager). The Debian shim trusts the Debian Secure Boot CA,
+    so it trusts the Debian-signed ZanOS kernel and modules. shim source:
+    https://github.com/rhboot/shim (BSD-2-Clause).
+
+MOK.cer
+    The ZanOS Machine Owner Key certificate (DER). Its private key signed
+    grubx64.efi and is kept out of the source tree.
+
+wubildr.mbr
+    The 8 KiB BIOS MBR helper "ntldr-img" from the grub-extras project
+    (grub-ntldr-img --grub2 --boot-file=wubildr), copied from WubiUEFI
+    release wubi22044r346.exe (https://github.com/hakuna-m/wubiuefi).
+    It loads /wubildr from the NTFS root. GPL-2.0-or-later.

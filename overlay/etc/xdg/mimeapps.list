@@ -1,0 +1,4 @@
+[Default Applications]
+application/x-apple-diskimage=zanos-dmg.desktop
+application/x-msdownload=zanos-windows-program.desktop
+application/vnd.microsoft.portable-executable=zanos-windows-program.desktop

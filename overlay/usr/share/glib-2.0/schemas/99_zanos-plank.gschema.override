@@ -1,0 +1,5 @@
+[net.launchpad.plank.dock.settings]
+# ZanOS dock order. The Trashcan is the last item, at the far right.
+# The dock comes from GSettings/dconf, not the old settings file.
+dock-items=['firefox-esr.dockitem', 'libreoffice-writer.dockitem', 'thunar.dockitem', 'thunderbird.dockitem', 'vlc.dockitem', 'zanos-drawer.dockitem', 'zanos-server.dockitem', 'trash.dockitem']
+lock-items=true

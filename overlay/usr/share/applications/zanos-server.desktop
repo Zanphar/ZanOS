@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Server Setup
+Name[en]=Server Setup
+Comment=Turn this computer into a server, or back into a client
+Exec=/usr/local/bin/zanos-server
+Icon=applications-internet
+Terminal=false
+Categories=System;Settings;
+Keywords=server;client;apache;mysql;mariadb;mail;ftp;ssh;dns;

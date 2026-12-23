@@ -1,0 +1,15 @@
+[PlankDockPreferences]
+# ZanOS dock: bottom centre, glass style, icons zoom on hover.
+# LockItems=true locks every dock icon in place, so the Trashcan cannot be
+# dragged, moved, removed or deleted.
+Theme=Transparent
+IconSize=48
+ZoomEnabled=true
+ZoomPercent=135
+HideMode=0
+Alignment=Center
+Position=3
+LockItems=true
+ItemsAlignment=0.5
+TooltipsEnabled=true
+PressureReveal=false

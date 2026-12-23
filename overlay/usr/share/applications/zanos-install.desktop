@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ZanOS Installer
+GenericName=ZanOS Installer
+Comment=Install ZanOS 1.1 (Northern Lights) on this PC
+Exec=/usr/local/bin/zanos-installer
+Icon=calamares
+Terminal=false
+Categories=System;
+Keywords=zanos;installer;install;system;
