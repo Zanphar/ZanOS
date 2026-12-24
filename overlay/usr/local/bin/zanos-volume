@@ -1,0 +1,194 @@
+#!/bin/sh
+# Remember the sound volume for the whole system.
+#
+# The ZanOS desktop starts the sound at 50%, not at the maximum. When the
+# user changes the volume or mutes the sound, the new level is saved in one
+# system-wide file. At the next sign-in the saved level is put back, and
+# every account on the computer sees and changes the same level.
+#
+#   zanos-volume            Start at login: set the saved level, or 50% on
+#                           the first login, then save each change.
+#   zanos-volume --get      Print the saved level.
+#   zanos-volume --set N    Save N percent as the system level.
+#   zanos-volume --help     Show this text.
+#
+# The saved level is in /var/lib/zanos/volume (owner root, group audio,
+# mode 664), in two lines:
+#   volume=50
+#   muted=0
+set -u
+
+STATE=/var/lib/zanos/volume
+DEFAULT_VOLUME=50
+saved_volume=""
+saved_muted=""
+
+usage() {
+  cat <<'EOF'
+zanos-volume - remember the sound volume for the whole system
+
+  zanos-volume            Start at sign-in: put the saved level on the
+                          default output, or 50% on the first start. Then
+                          save each change to the volume.
+  zanos-volume --get      Print the saved level.
+  zanos-volume --set N    Save N percent as the system level.
+  zanos-volume --help     Show this text.
+
+The saved level is in /var/lib/zanos/volume. All accounts share it.
+EOF
+}
+
+default_sink() {
+  pactl get-default-sink 2>/dev/null | head -n 1
+}
+
+sink_volume() {
+  # sink_volume SINK: print the volume of SINK in percent.
+  pactl get-sink-volume "$1" 2>/dev/null |
+    sed -n 's/.*\/ *\([0-9][0-9]*\)%.*/\1/p' | head -n 1
+}
+
+sink_muted() {
+  # sink_muted SINK: print 1 when SINK is muted, 0 when it is not.
+  case "$(pactl get-sink-mute "$1" 2>/dev/null)" in
+    *yes*) printf '1\n' ;;
+    *no*) printf '0\n' ;;
+    *) printf '\n' ;;
+  esac
+}
+
+read_state() {
+  saved_volume=""
+  saved_muted=""
+  [ -f "$STATE" ] || return 0
+  saved_volume="$(sed -n 's/^volume=\([0-9][0-9]*\)$/\1/p' "$STATE" 2>/dev/null | head -n 1)"
+  saved_muted="$(sed -n 's/^muted=\([01]\)$/\1/p' "$STATE" 2>/dev/null | head -n 1)"
+  if [ -n "$saved_volume" ] && [ "$saved_volume" -gt 150 ]; then
+    saved_volume=""
+  fi
+  return 0
+}
+
+write_state() {
+  # write_state VOLUME MUTED
+  if ! printf 'volume=%s\nmuted=%s\n' "$1" "$2" > "$STATE" 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
+wait_for_sink() {
+  # Wait up to 20 seconds for PulseAudio to have a default output.
+  i=0
+  while [ "$i" -lt 40 ]; do
+    s="$(default_sink)"
+    if [ -n "$s" ] && [ -n "$(sink_volume "$s")" ]; then
+      printf '%s\n' "$s"
+      return 0
+    fi
+    sleep 0.5 2>/dev/null || sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+apply_level() {
+  # apply_level SINK: put the saved volume and mute state on SINK.
+  [ -n "$saved_volume" ] || saved_volume="$DEFAULT_VOLUME"
+  pactl set-sink-volume "$1" "${saved_volume}%" >/dev/null 2>&1 || true
+  if [ -n "$saved_muted" ]; then
+    pactl set-sink-mute "$1" "$saved_muted" >/dev/null 2>&1 || true
+  fi
+}
+
+case "${1:-}" in
+  --get)
+    read_state
+    if [ -z "$saved_volume" ]; then
+      printf 'No saved volume. The first start uses %s%%.\n' "$DEFAULT_VOLUME"
+    else
+      printf 'volume=%s%% muted=%s\n' "$saved_volume" "${saved_muted:-0}"
+    fi
+    exit 0
+    ;;
+  --set)
+    [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+    n="$2"
+    case "$n" in
+      ''|*[!0-9]*)
+        printf 'ERROR: give a number from 0 to 150.\n' >&2
+        exit 2
+        ;;
+    esac
+    if [ "$n" -gt 150 ]; then
+      printf 'ERROR: give a number from 0 to 150.\n' >&2
+      exit 2
+    fi
+    read_state
+    saved_volume="$n"
+    [ -n "$saved_muted" ] || saved_muted=0
+    if ! write_state "$saved_volume" "$saved_muted"; then
+      printf 'ERROR: could not write %s.\n' "$STATE" >&2
+      exit 1
+    fi
+    printf 'Saved volume %s%%.\n' "$saved_volume"
+    exit 0
+    ;;
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  '')
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+command -v pactl >/dev/null 2>&1 || exit 0
+
+# Load the saved level. With no saved level, start at 50%, not at the
+# maximum.
+read_state
+first_run=0
+if [ -z "$saved_volume" ]; then
+  saved_volume="$DEFAULT_VOLUME"
+  first_run=1
+fi
+
+sink="$(wait_for_sink)" || exit 0
+
+apply_level "$sink"
+if [ "$first_run" -eq 1 ]; then
+  saved_muted="$(sink_muted "$sink")"
+  [ -n "$saved_muted" ] || saved_muted=0
+  write_state "$saved_volume" "$saved_muted" || true
+fi
+
+# Save each change the user makes. When another output device becomes the
+# default, give it the saved level.
+last_sink="$sink"
+pactl subscribe 2>/dev/null | while IFS= read -r line; do
+  case "$line" in
+    *" on sink "*|*" on server "*) ;;
+    *) continue ;;
+  esac
+  now_sink="$(default_sink)"
+  [ -n "$now_sink" ] || continue
+  vol="$(sink_volume "$now_sink")"
+  [ -n "$vol" ] || continue
+  mute="$(sink_muted "$now_sink")"
+  [ -n "$mute" ] || mute="${saved_muted:-0}"
+  if [ "$now_sink" != "$last_sink" ]; then
+    last_sink="$now_sink"
+    apply_level "$now_sink"
+    continue
+  fi
+  if [ "$vol" != "$saved_volume" ] || [ "$mute" != "${saved_muted:-0}" ]; then
+    saved_volume="$vol"
+    saved_muted="$mute"
+    write_state "$saved_volume" "$saved_muted" || true
+  fi
+done
+exit 0

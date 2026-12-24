@@ -28,6 +28,20 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Sound volume: start at 50% and remember one level for the whole system
+
+- Changed the sound volume to start at 50% instead of the maximum (100%), and to remember one level for the whole system. Added `overlay/usr/local/bin/zanos-volume` and the autostart entry `overlay/etc/xdg/autostart/zanos-volume.desktop`. At sign-in the helper waits for the PulseAudio default output, puts the saved volume and mute state on it, or sets 50% when there is no saved level and saves it. It then follows `pactl subscribe` and writes each volume or mute change to `/var/lib/zanos/volume` (`volume=<percent>` and `muted=<0|1>`), and gives a newly selected output device the saved level. The file is one system-wide setting shared by all accounts: added `overlay/var/lib/zanos/volume` with `volume=50` and `muted=0`, and `build.sh` sets the folder to `root:audio` mode 775 and the file to `root:audio` mode 664 so every normal account (member of the audio group) can save the level. `zanos-volume --get` prints the saved level and `zanos-volume --set N` saves N percent. Updated `overlay/usr/share/man/man1/zanos.1`, `README.md` and `site/docs.html`.
+
+### Repair and Reinstall in the ZanOS Installer
+
+- Added **Repair ZanOS** and **Reinstall ZanOS** to the ZanOS Installer. `overlay/usr/local/bin/zanos-installer` is now a small GTK window with three choices: Install ZanOS, Repair ZanOS and Reinstall ZanOS. Install starts Calamares through the new `overlay/usr/local/bin/zanos-installer-calamares`, which keeps the old installer start code (the fstab move and the X bell off). Repair and Reinstall list each installed ZanOS on the computer and run the new `overlay/usr/local/bin/zanos-installer-apply` as root through pkexec. Repair puts the system files, programs and boot files from the live image back on the installed disk and updates the boot menu; home folders, accounts, passwords, settings, network settings and server data stay. Reinstall installs the system files and programs from the image again and resets the system settings to the defaults in the image; home folders, accounts, passwords, network connections, SSH host keys and server data stay. Both need 1 GB free, save the old `/etc` and `/boot` in `/var/backups/zanos-repair-<date>` or `/var/backups/zanos-reinstall-<date>` on the installed disk, write a line to `/var/log/zanos-installer.log`, put the old boot menu back and exit with status 7 when the boot files cannot be updated, and run on the live system only. Updated `overlay/usr/share/applications/zanos-install.desktop` (comment and keywords), `overlay/usr/share/man/man1/zanos.1`, `README.md` and `site/docs.html`.
+
+### Windows Mode (run Windows 11 Pro in a VM)
+
+- Added a new "Windows Mode" app in `overlay/usr/local/bin/zanos-windows-mode` and `overlay/usr/share/applications/zanos-windows-mode.desktop`. It enables or disables a virtual machine that runs Windows 11 Pro on ZanOS using QEMU with UEFI (OVMF) and a TPM 2.0 device (swtpm). Because Microsoft does not offer a direct Windows 11 Pro ISO link, the ISO is not downloaded automatically: the app opens the official Microsoft download page so the user can get the ISO themselves, then the user picks the local ISO file. When enabled it creates a qcow2 virtual disk and starts the machine; when disabled it stops the machine. Settings (local ISO, RAM, disk size) are saved in the user config. The QEMU launch uses KVM when `/dev/kvm` is usable, the Secure Boot OVMF firmware (OVMF_CODE_4M.secboot.fd, the 4M image Debian 13 ships) for Windows 11, and reports clear errors when QEMU, swtpm or OVMF are missing. VM files are stored under the user's home folder so they persist on an installed system.
+- Added the QEMU/KVM stack to `packages.list` (`qemu-system-x86`, `qemu-system-gui`, `qemu-utils`, `ovmf`, `swtpm`, `swtpm-tools`) so the image can run Windows 11 Pro.
+- Extended `overlay/usr/local/bin/zanos-windows-mode` with the follow-up features: a first-run onboarding wizard (tool check, ISO download, disk creation), a shared folder between ZanOS and Windows (9p/virtiofs), graceful recovery when swtpm or QEMU dies mid-run with a Restart action, growing the virtual disk after creation, pause and resume of the VM, a system-tray toggle, a disk-space check before disk creation, VM snapshots (create, restore, delete), clipboard and mouse integration through SPICE, optional autostart on login, optional ISO SHA-256 verification, and a cleanup action that removes the VM files. Refactored enable and disable into reusable functions and added `--start` for headless autostart.
+
 ### Screenshots beside the Zubi and ZanBar download cards
 
 - Added a screenshot beside the "Install inside Windows (Zubi)" and "ZanBar (top bar for Xfce)" cards on `site/download.html` (`img/zubi.png` and `img/desktop.jpg`).
@@ -377,7 +391,7 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.1-amd64-workstation-server.iso`, 6,310,821,888 bytes (5.88 GiB), built 23 Dec 2026, SHA-256 `e1ac83fb0e0772548a20b838e851ead39bba9c660346bc542066c07936aa8829`.
+  - ZanOS ISO: `ZanOS-1.1-amd64-workstation-server.iso`, 6,632,865,792 bytes (6.18 GiB), built 24 Dec 2026, SHA-256 `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,921,036 bytes (2853 KB), SHA-256 `5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17`.
   - Source archive: `ZanOS-1.1-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.1-source.tar.gz.sha256`.
 <!-- artifacts:end -->

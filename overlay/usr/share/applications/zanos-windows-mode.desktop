@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Windows Mode
+Comment=Run Windows 11 Pro in a virtual machine
+Exec=zanos-windows-mode
+Icon=computer
+Terminal=false
+Categories=System;Utility;
+Keywords=Windows;VM;Windows 11;QEMU;

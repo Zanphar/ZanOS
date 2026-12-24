@@ -123,6 +123,11 @@
           </ol>
           <h3>What the installed system keeps</h3>
           <p>The apps, the compatibility layers (Windows, macOS and FreeBSD), the 32-bit graphics drivers, the boot screen, the trusted desktop icons and the Server packages. The desktop icons are trusted in the build, and a small start-up script writes the trust mark again at every login, so an account made later has trusted icons too.</p>
+          <h3>Repair or reinstall ZanOS</h3>
+          <p>Open <b>ZanOS Installer</b> on the live desktop or in the App Drawer and pick <b>Repair ZanOS</b> or <b>Reinstall ZanOS</b>. The window lists each installed ZanOS on the computer. Pick one, press the button, and read the question.</p>
+          <p><b>Repair ZanOS</b> puts the system files, programs and boot files from this image back on the installed disk and updates the boot menu. Your home folders, accounts, passwords, settings, network settings, server data and logs stay. It works when the installed system has this version or an older one; for a newer installed system, use a newer ZanOS image.</p>
+          <p><b>Reinstall ZanOS</b> installs the system files and programs from this image again and resets the system settings to the defaults in this image. Your home folders, accounts, passwords, network connections, SSH host keys and server data stay.</p>
+          <p>Both save the old <b>/etc</b> and <b>/boot</b> in <b>/var/backups/zanos-repair-&lt;date&gt;</b> or <b>/var/backups/zanos-reinstall-&lt;date&gt;</b> on the installed disk, need at least 1 GB free, and write a line to <b>/var/log/zanos-installer.log</b>. They run on the live image only. Restart the computer and remove the stick when the window says the work is finished.</p>
         </section>
 
         <section id="zubi">
@@ -182,6 +187,7 @@ zanos-dmg open ~/Downloads/Stats.dmg</pre>
 zanos-windows notepad
 zanos-windows --config</pre>
           <p>Wine runs 64-bit and 32-bit Windows programs. Many programs work. Programs that need kernel drivers or anti-cheat software usually do not. <b>winetricks</b> is installed for extra Windows components, and <b>wine</b> also works directly in a terminal. The first start makes the Windows drive <b>C:</b> in <b>~/.wine/drive_c</b>.</p>
+          <p><b>Windows Mode</b> runs a full Windows 11 Pro system in a QEMU virtual machine with UEFI and a TPM 2.0 device. Open <b>Windows Mode</b> in the App Drawer or the menu to turn it on or off. Microsoft does not provide a direct Windows 11 Pro ISO download link, so download the ISO yourself from the official Microsoft download page and pick it in the app before Windows Mode can start.</p>
         </section>
 
         <section id="apps">
@@ -199,6 +205,7 @@ zanos-windows --config</pre>
           <p><b>Krita</b> is the digital painting program. Open <b>Krita</b> in the App Drawer or the menu.</p>
           <p><b>OBS Studio</b> is for screen recording and live streaming. Open <b>OBS Studio</b> in the App Drawer or the menu.</p>
           <p><b>Steam</b> is included as the Debian Steam installer. Open <b>Steam</b> in the App Drawer or the menu to set it up. The image also includes 64-bit and 32-bit Mesa Vulkan and GL drivers for games.</p>
+          <p><b>Sound</b> starts at 50%, not at the maximum. Open <b>PulseAudio Volume Control</b> in the App Drawer or the menu to change the volume. ZanOS saves the level for the whole system in <b>/var/lib/zanos/volume</b> and puts it back at the next sign-in. All accounts on the computer share the same level. The background helper is <b>zanos-volume</b>; <code>zanos-volume --get</code> shows the saved level.</p>
         </section>
 
         <section id="accounts">

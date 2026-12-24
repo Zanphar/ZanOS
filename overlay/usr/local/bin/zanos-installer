@@ -1,45 +1,766 @@
-#!/bin/sh
-# Start the ZanOS Installer (Calamares).
+#!/usr/bin/python3
+# ZanOS Installer - install ZanOS on a disk, or repair or reinstall an
+# installed ZanOS from this live image.
 #
-# Calamares runs as root through pkexec. On the live image the polkit rule
-# lets the live account start it without a password. The stale live fstab
-# file is moved away while the installer runs, so the partition page is not
-# confused, and then put back.
-#
-# Calamares beeps through the X bell (for example on a warning). Turn the
-# bell off while the installer runs, and put the old setting back after.
+# Install starts the Calamares installer through zanos-installer-calamares.
+# Repair and Reinstall use zanos-installer-apply, which runs as root through
+# pkexec. On the live system the account zanos can start it without a password.
+import subprocess
+import sys
+import threading
 
-export QT_AUTO_SCREEN_SCALE_FACTOR=1
-xhost +si:localuser:root >/dev/null 2>&1 || true
+import gi
 
-# Remember the X bell setting: volume, pitch and duration.
-bell="$(xset q 2>/dev/null | sed -n 's/.*bell percent: *\([0-9][0-9]*\).*bell pitch: *\([0-9][0-9]*\).*bell duration: *\([0-9][0-9]*\).*/\1 \2 \3/p')"
-xset -b >/dev/null 2>&1 || true
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
 
-# pkexec resets the environment, so pass the display and X authority to root.
-auth="${XAUTHORITY:-$HOME/.Xauthority}"
-set -- DISPLAY="${DISPLAY:-:0}" QT_AUTO_SCREEN_SCALE_FACTOR=1
-if [ -f "$auth" ]; then
-  set -- "$@" XAUTHORITY="$auth"
-fi
+CALAMARES = "/usr/local/bin/zanos-installer-calamares"
+APPLY = "/usr/local/bin/zanos-installer-apply"
+CMDLINE = "/proc/cmdline"
+OS_RELEASE = "/etc/os-release"
 
-pkexec env "$@" sh -c '
-  if [ -e /etc/fstab ]; then
-    mv -f /etc/fstab /etc/fstab.orig.calamares
-  fi
-  calamares
-  status=$?
-  if [ -e /etc/fstab.orig.calamares ]; then
-    mv -f /etc/fstab.orig.calamares /etc/fstab
-  fi
-  exit $status
-'
-status=$?
+MODES = (
+    ("install", "Install ZanOS",
+     "Put ZanOS on a disk. The installer uses the whole disk you pick and "
+     "removes what is on it."),
+    ("repair", "Repair ZanOS",
+     "Fix an installed ZanOS. The system files, programs and boot files "
+     "come from this image. Your files, accounts and settings stay."),
+    ("reinstall", "Reinstall ZanOS",
+     "Install the system files from this image on an installed ZanOS again. "
+     "Your home folders, accounts, passwords, network connections and server "
+     "data stay. The system settings go back to the defaults in this image."),
+)
 
-# Put the old bell setting back when it was on.
-if [ -n "$bell" ] && [ "${bell%% *}" != "0" ]; then
-  xset b $bell >/dev/null 2>&1 || true
-fi
+CSS = b"""
+@define-color zis_accent #7b52d3;
+@define-color zis_ok #2f9e6e;
+@define-color zis_warn #d18f00;
+@define-color zis_err #d9534f;
 
-xhost -si:localuser:root >/dev/null 2>&1 || true
-exit $status
+#zis {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+label.zis-title { font-size: 24px; font-weight: 800; color: @theme_fg_color; }
+label.zis-sub { font-size: 13px; color: alpha(@theme_fg_color, 0.62); }
+label.zis-sec {
+  font-size: 12px; font-weight: 700; color: alpha(@theme_fg_color, 0.55);
+}
+label.zis-banner-title { font-size: 16px; font-weight: 700; }
+label.zis-banner-sub { font-size: 12px; color: alpha(@theme_fg_color, 0.68); }
+label.zis-note { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+label.zis-note-ok { font-size: 12px; color: @zis_ok; }
+label.zis-note-warn { font-size: 12px; color: @zis_warn; }
+label.zis-note-err { font-size: 12px; color: @zis_err; }
+label.zis-dot-on { color: @zis_ok; font-size: 11px; }
+label.zis-dot-off { color: alpha(@theme_fg_color, 0.30); font-size: 11px; }
+label.zis-dot-warn { color: @zis_warn; font-size: 11px; }
+label.zis-dot-err { color: @zis_err; font-size: 11px; }
+label.zis-row-title { font-size: 14px; font-weight: 700; }
+label.zis-row-sub { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+
+box.zis-banner {
+  background-color: alpha(@zis_accent, 0.14);
+  border: 1px solid alpha(@zis_accent, 0.38);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+box.zis-card {
+  background-color: alpha(@theme_fg_color, 0.045);
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 14px;
+}
+list.zis-list { background: transparent; }
+row.zis-row { padding: 6px 8px; border-radius: 8px; }
+row.zis-row:selected { background-color: alpha(@zis_accent, 0.25); }
+textview.zis-log, textview.zis-log text {
+  background-color: transparent;
+  color: alpha(@theme_fg_color, 0.78);
+  font-size: 11px;
+}
+progressbar.zis-progress trough {
+  min-height: 4px; border-radius: 4px;
+  background-color: alpha(@theme_fg_color, 0.10); border: none;
+}
+progressbar.zis-progress progress {
+  min-height: 4px; border-radius: 4px;
+  background-color: @zis_accent; border: none;
+}
+button.zis-primary {
+  background-image: none;
+  background-color: @zis_accent;
+  color: #ffffff;
+  border: 1px solid #8f66e6;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zis-primary:hover { background-color: #8a60e0; }
+button.zis-primary:disabled {
+  background-color: alpha(@zis_accent, 0.45);
+  border-color: transparent;
+  color: alpha(#ffffff, 0.75);
+}
+button.zis-ghost {
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.06);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.14);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+button.zis-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zis-ghost:disabled {
+  color: alpha(@theme_fg_color, 0.40);
+  border-color: alpha(@theme_fg_color, 0.10);
+}
+"""
+
+
+def read_file(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def os_field(key):
+    for line in read_file(OS_RELEASE).splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1].strip().strip('"')
+    return ""
+
+
+def is_live():
+    try:
+        return "boot=live" in read_file(CMDLINE).split()
+    except Exception:
+        return False
+
+
+def last_line(output):
+    lines = [line.strip() for line in output.strip().splitlines()
+             if line.strip()]
+    return lines[-1] if lines else ""
+
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="ZanOS Installer")
+        self.set_name("zis")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_border_width(16)
+        self.set_default_size(760, 640)
+        self.alive = True
+        self.busy = False
+        self.live = is_live()
+        self.live_version = os_field("VERSION_ID") or "0"
+        self.live_pretty = os_field("PRETTY_NAME") or "ZanOS"
+        self.mode = "install"
+        self.systems = []
+        self.selected = None
+        self.listed = False
+        self.done = False
+        self.log_used = False
+        self._pulse_id = 0
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.add(outer)
+
+        # -- header -------------------------------------------------------
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label="ZanOS Installer", xalign=0)
+        title.get_style_context().add_class("zis-title")
+        subtitle = Gtk.Label(
+            label="Install ZanOS on a disk, or repair or reinstall a ZanOS "
+                  "that is already on this computer.",
+            xalign=0)
+        subtitle.get_style_context().add_class("zis-sub")
+        subtitle.set_line_wrap(True)
+        titles.pack_start(title, False, False, 0)
+        titles.pack_start(subtitle, False, False, 0)
+        header.pack_start(titles, True, True, 0)
+        outer.pack_start(header, False, False, 0)
+
+        # -- status banner ------------------------------------------------
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        banner.get_style_context().add_class("zis-banner")
+        self.dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.dot.get_style_context().add_class("zis-dot-off")
+        banner.pack_start(self.dot, False, False, 0)
+        banner_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.banner_title = Gtk.Label(label="", xalign=0)
+        self.banner_title.get_style_context().add_class("zis-banner-title")
+        self.banner_sub = Gtk.Label(label="", xalign=0)
+        self.banner_sub.get_style_context().add_class("zis-banner-sub")
+        self.banner_sub.set_line_wrap(True)
+        banner_box.pack_start(self.banner_title, False, False, 0)
+        banner_box.pack_start(self.banner_sub, False, False, 0)
+        banner.pack_start(banner_box, True, True, 0)
+        outer.pack_start(banner, False, False, 0)
+
+        # -- progress -----------------------------------------------------
+        self.progress = Gtk.ProgressBar()
+        self.progress.get_style_context().add_class("zis-progress")
+        self.progress.set_no_show_all(True)
+        outer.pack_start(self.progress, False, False, 0)
+
+        # -- mode list ----------------------------------------------------
+        mode_section = Gtk.Label(label="WHAT DO YOU WANT TO DO?", xalign=0)
+        mode_section.get_style_context().add_class("zis-sec")
+        outer.pack_start(mode_section, False, False, 0)
+        mode_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        mode_card.get_style_context().add_class("zis-card")
+        self.mode_listbox = Gtk.ListBox()
+        self.mode_listbox.get_style_context().add_class("zis-list")
+        self.mode_listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.mode_listbox.connect("row-selected", self.on_mode_selected)
+        mode_card.pack_start(self.mode_listbox, False, False, 0)
+        for _key, mode_title, mode_desc in MODES:
+            row = Gtk.ListBoxRow()
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            box.set_border_width(4)
+            name = Gtk.Label(label=mode_title, xalign=0)
+            name.get_style_context().add_class("zis-row-title")
+            text = Gtk.Label(label=mode_desc, xalign=0)
+            text.get_style_context().add_class("zis-row-sub")
+            text.set_line_wrap(True)
+            box.pack_start(name, False, False, 0)
+            box.pack_start(text, False, False, 0)
+            row.add(box)
+            self.mode_listbox.add(row)
+        outer.pack_start(mode_card, False, False, 0)
+
+        # -- installed systems list --------------------------------------
+        self.list_section = Gtk.Label(
+            label="INSTALLED ZANOS ON THIS COMPUTER", xalign=0)
+        self.list_section.get_style_context().add_class("zis-sec")
+        outer.pack_start(self.list_section, False, False, 0)
+        self.list_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.list_card.get_style_context().add_class("zis-card")
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(90)
+        scroller.set_max_content_height(150)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        self.listbox = Gtk.ListBox()
+        self.listbox.get_style_context().add_class("zis-list")
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.connect("row-selected", self.on_installed_selected)
+        scroller.add(self.listbox)
+        self.list_card.pack_start(scroller, True, True, 0)
+        outer.pack_start(self.list_card, False, False, 0)
+
+        # -- log ----------------------------------------------------------
+        self.log_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.log_card.get_style_context().add_class("zis-card")
+        log_scroller = Gtk.ScrolledWindow()
+        log_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        log_scroller.set_min_content_height(80)
+        log_scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        self.log = Gtk.TextView()
+        self.log.get_style_context().add_class("zis-log")
+        self.log.set_editable(False)
+        self.log.set_cursor_visible(False)
+        self.log.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.log.set_left_margin(12)
+        self.log.set_right_margin(12)
+        self.log.set_top_margin(8)
+        self.log.set_bottom_margin(8)
+        self.log.set_monospace(True)
+        log_scroller.add(self.log)
+        self.log_card.pack_start(log_scroller, True, True, 0)
+        self.log_card.show_all()
+        self.log_card.set_no_show_all(True)
+        outer.pack_start(self.log_card, True, True, 0)
+
+        # -- note line ----------------------------------------------------
+        self.note = Gtk.Label(xalign=0)
+        self.note.get_style_context().add_class("zis-note")
+        self.note.set_line_wrap(True)
+        outer.pack_start(self.note, False, False, 0)
+
+        # -- actions ------------------------------------------------------
+        self.actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.close_button = Gtk.Button(label="Close")
+        self.close_button.get_style_context().add_class("zis-ghost")
+        self.close_button.connect("clicked", lambda _b: self.destroy())
+        self.actions.pack_start(self.close_button, False, False, 0)
+
+        self.refresh_button = Gtk.Button(label="Check again")
+        self.refresh_button.get_style_context().add_class("zis-ghost")
+        self.refresh_button.set_tooltip_text(
+            "Look for installed ZanOS systems again")
+        self.refresh_button.connect("clicked", self.on_refresh_clicked)
+        self.actions.pack_start(self.refresh_button, False, False, 0)
+
+        self.primary_button = Gtk.Button(label="Start the Installer")
+        self.primary_button.get_style_context().add_class("zis-primary")
+        self.primary_button.connect("clicked", self.on_primary_clicked)
+        self.actions.pack_end(self.primary_button, False, False, 0)
+        outer.pack_start(self.actions, False, False, 0)
+
+        self.connect("destroy", self.on_destroy)
+        self.show_all()
+        self.log_card.hide()
+        first = self.mode_listbox.get_row_at_index(0)
+        if first is not None:
+            self.mode_listbox.select_row(first)
+        self.update_mode_visibility()
+
+    # -- ui helpers -------------------------------------------------------
+    def on_destroy(self, _widget):
+        self.alive = False
+        if self._pulse_id:
+            GLib.source_remove(self._pulse_id)
+            self._pulse_id = 0
+        Gtk.main_quit()
+
+    def set_banner(self, dot_kind, title, sub):
+        context = self.dot.get_style_context()
+        for name in ("zis-dot-on", "zis-dot-off", "zis-dot-warn", "zis-dot-err"):
+            context.remove_class(name)
+        context.add_class("zis-dot-" + dot_kind)
+        self.banner_title.set_text(title)
+        self.banner_sub.set_text(sub)
+
+    def set_note(self, text, kind="info"):
+        context = self.note.get_style_context()
+        for name in ("zis-note", "zis-note-ok", "zis-note-warn", "zis-note-err"):
+            context.remove_class(name)
+        context.add_class({"ok": "zis-note-ok", "warn": "zis-note-warn",
+                           "err": "zis-note-err"}.get(kind, "zis-note"))
+        self.note.set_text(text)
+
+    def clear_log(self):
+        self.log.get_buffer().set_text("")
+
+    def append_log(self, text):
+        if not text.endswith("\n"):
+            text += "\n"
+        buffer = self.log.get_buffer()
+        buffer.insert(buffer.get_end_iter(), text)
+        mark = buffer.create_mark(None, buffer.get_end_iter(), False)
+        self.log.scroll_mark_onscreen(mark)
+        buffer.delete_mark(mark)
+        return False
+
+    def set_busy(self, busy):
+        self.busy = busy
+        self.refresh_button.set_sensitive(not busy)
+        self.listbox.set_sensitive(not busy)
+        self.mode_listbox.set_sensitive(not busy)
+        self.update_primary()
+        if busy:
+            self.progress.show()
+            self.progress.pulse()
+            if not self._pulse_id:
+                self._pulse_id = GLib.timeout_add(180, self._pulse)
+        else:
+            if self._pulse_id:
+                GLib.source_remove(self._pulse_id)
+                self._pulse_id = 0
+            self.progress.hide()
+
+    def _pulse(self):
+        if not self.alive or not self.busy:
+            self._pulse_id = 0
+            return False
+        self.progress.pulse()
+        return True
+
+    def update_mode_visibility(self):
+        show_list = self.mode in ("repair", "reinstall")
+        self.list_section.set_visible(show_list)
+        self.list_card.set_visible(show_list)
+        self.refresh_button.set_visible(show_list)
+        self.log_card.set_visible(show_list and self.log_used)
+
+    def update_primary(self):
+        label = {"install": "Start the Installer",
+                 "repair": "Repair ZanOS",
+                 "reinstall": "Reinstall ZanOS"}[self.mode]
+        self.primary_button.set_label(label)
+        if self.mode == "install":
+            allowed = not self.busy
+        elif not self.live or self.busy or self.done or self.selected is None:
+            allowed = False
+        elif self.mode == "repair" and self.selected.get("state") == "newer":
+            allowed = False
+        else:
+            allowed = True
+        self.primary_button.set_sensitive(allowed)
+
+    def reset_install_view(self):
+        if self.live:
+            self.set_banner("on", "Live image ready",
+                            "This image is %s." % self.live_pretty)
+            self.set_note("Install uses the whole disk you pick. Repair and "
+                          "Reinstall keep your home folders and accounts.",
+                          "info")
+        else:
+            self.set_banner("warn", "Start the ZanOS image",
+                            "Repair and Reinstall need the live image "
+                            "(USB stick or DVD).")
+            self.set_note("Install starts the normal installer. To repair or "
+                          "reinstall an installed ZanOS, start this ZanOS "
+                          "image and open ZanOS Installer.", "warn")
+
+    # -- mode changes ------------------------------------------------------
+    def on_mode_selected(self, _listbox, row):
+        if row is None:
+            return
+        index = row.get_index()
+        if index < 0 or index >= len(MODES):
+            return
+        self.mode = MODES[index][0]
+        self.update_mode_visibility()
+        if self.mode == "install":
+            self.reset_install_view()
+        elif not self.live:
+            self.set_banner("warn", "Start the ZanOS image",
+                            "Repair and Reinstall need the live image "
+                            "(USB stick or DVD).")
+            self.set_note("Start this ZanOS image (USB stick or DVD) to "
+                          "repair or reinstall an installed ZanOS.", "warn")
+        elif not self.listed:
+            self.start_list()
+        else:
+            self.update_installed_note()
+        self.update_primary()
+
+    def on_refresh_clicked(self, _button):
+        if self.mode in ("repair", "reinstall"):
+            self.listed = False
+            self.start_list()
+
+    # -- installed list ---------------------------------------------------
+    def start_list(self):
+        if self.busy or not self.live or not self.alive:
+            return
+        self.selected = None
+        self.systems = []
+        self.clear_rows()
+        self.set_banner("warn", "Looking for installed ZanOS\u2026",
+                        "Reading the disks on this computer.")
+        self.set_note("Only disks with an installed ZanOS are listed. The "
+                      "live stick is not changed.", "info")
+        self.set_busy(True)
+        threading.Thread(target=self._list_worker, daemon=True).start()
+
+    def clear_rows(self):
+        for child in self.listbox.get_children():
+            self.listbox.remove(child)
+
+    def _list_worker(self):
+        try:
+            done = subprocess.run(
+                ["pkexec", APPLY, "--list"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, timeout=300)
+            code, output = done.returncode, done.stdout
+        except Exception as error:
+            code, output = 1, str(error)
+        GLib.idle_add(self._list_done, code, output)
+
+    def _list_done(self, code, output):
+        if not self.alive:
+            return False
+        self.clear_rows()
+        if code in (126, 127):
+            self.listed = False
+            self.set_busy(False)
+            self.set_banner("warn", "Not allowed or cancelled",
+                            "The disks were not checked.")
+            self.set_note("The check was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+            return False
+        if code != 0:
+            self.listed = False
+            self.set_busy(False)
+            self.set_banner("err", "Could not check the disks",
+                            "The installed systems could not be read.")
+            self.set_note(last_line(output) or
+                          "The check failed (code %s)." % code, "err")
+            return False
+
+        self.listed = True
+        for line in output.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 5:
+                continue
+            dev, version, pretty, size, state = parts[:5]
+            if not dev.startswith("/dev/"):
+                continue
+            self.systems.append({"device": dev, "version": version,
+                                 "pretty": pretty, "size": size,
+                                 "state": state})
+            self.add_row(self.systems[-1])
+        self.set_busy(False)
+        if not self.systems:
+            self.set_banner("off", "No installed ZanOS found",
+                            "No disk on this computer has an installed ZanOS.")
+            self.set_note("Install ZanOS puts ZanOS on a disk. Repair and "
+                          "Reinstall change a system that is already "
+                          "installed.", "info")
+            return False
+
+        first = self.listbox.get_row_at_index(0)
+        if first is not None:
+            self.listbox.select_row(first)
+        if len(self.systems) == 1:
+            self.set_banner("on", "Installed ZanOS found",
+                            "One installed system was found on this computer.")
+        else:
+            self.set_banner("on", "Installed ZanOS systems found",
+                            "%d installed systems were found. Pick one."
+                            % len(self.systems))
+        self.update_installed_note()
+        return False
+
+    def add_row(self, system):
+        row = Gtk.ListBoxRow()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.set_border_width(4)
+        title = Gtk.Label(label="%s  (%s)" % (system["pretty"],
+                                              system["device"]), xalign=0)
+        title.get_style_context().add_class("zis-row-title")
+        if system["state"] == "older":
+            state_text = "Older than this image"
+        elif system["state"] == "same":
+            state_text = "Same version as this image"
+        else:
+            state_text = "Newer than this image"
+        sub = Gtk.Label(label="ZanOS %s \u00b7 %s \u00b7 %s"
+                              % (system["version"], system["size"], state_text),
+                        xalign=0)
+        sub.get_style_context().add_class("zis-row-sub")
+        sub.set_line_wrap(True)
+        box.pack_start(title, False, False, 0)
+        box.pack_start(sub, False, False, 0)
+        row.add(box)
+        row.show_all()
+        self.listbox.add(row)
+
+    def on_installed_selected(self, _listbox, row):
+        self.selected = None
+        if row is not None:
+            index = row.get_index()
+            if 0 <= index < len(self.systems):
+                self.selected = self.systems[index]
+        self.update_installed_note()
+        self.update_primary()
+
+    def update_installed_note(self):
+        if self.mode not in ("repair", "reinstall"):
+            return
+        if self.selected is None:
+            return
+        device = self.selected["device"]
+        newer = self.selected.get("state") == "newer"
+        if self.mode == "repair":
+            if newer:
+                self.set_note("The installed system is newer than this "
+                              "image. Use a newer ZanOS image to repair it.",
+                              "warn")
+            else:
+                self.set_note("Press Repair ZanOS to put the system files "
+                              "from this image on %s again. Your files, "
+                              "accounts and settings stay." % device, "info")
+        else:
+            if newer:
+                self.set_note("The installed system is newer than this "
+                              "image. Reinstall replaces it with this "
+                              "image's version (%s)." % self.live_version,
+                              "warn")
+            else:
+                self.set_note("Press Reinstall ZanOS to install the system "
+                              "files from this image on %s again. Your home "
+                              "folders, accounts and network connections "
+                              "stay." % device, "info")
+
+    # -- actions ----------------------------------------------------------
+    def on_primary_clicked(self, _button):
+        if self.busy:
+            return
+        if self.mode == "install":
+            self.start_calamares()
+        else:
+            self.confirm_operation()
+
+    def start_calamares(self):
+        if self.busy or not self.alive:
+            return
+        self.busy = True
+        self.update_primary()
+        self.hide()
+        threading.Thread(target=self._calamares_worker, daemon=True).start()
+
+    def _calamares_worker(self):
+        try:
+            code = subprocess.call([CALAMARES])
+        except Exception:
+            code = 1
+        GLib.idle_add(self._calamares_done, code)
+
+    def _calamares_done(self, code):
+        if not self.alive:
+            return False
+        self.busy = False
+        if code == 0:
+            self.destroy()
+            return False
+        self.show()
+        if code in (126, 127):
+            self.set_banner("warn", "Installer not allowed or cancelled",
+                            "The normal installer did not run.")
+            self.set_note("The installer was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+        else:
+            self.set_banner("err", "Installer stopped",
+                            "The normal installer ended with an error.")
+            self.set_note("The installer ended with code %s." % code, "err")
+        self.update_primary()
+        return False
+
+    def confirm_operation(self):
+        if self.busy or not self.live or self.selected is None:
+            return
+        s = self.selected
+        if self.mode == "repair":
+            if s.get("state") == "newer":
+                return
+            heading = "Repair ZanOS %s on %s?" % (s["version"], s["device"])
+            body = ("The system files, programs and boot files of ZanOS %s "
+                    "on %s will come from this image again.\n\n"
+                    "Your home folders, accounts, passwords, settings, "
+                    "network settings and server data stay."
+                    % (s["version"], s["device"]))
+            action = "Repair ZanOS"
+        else:
+            heading = "Reinstall ZanOS on %s?" % s["device"]
+            body = ("ZanOS %s on %s will be installed again from this image "
+                    "(%s).\n\nYour home folders, accounts, passwords, "
+                    "network connections and server data stay. The system "
+                    "settings go back to the defaults in this image."
+                    % (s["version"], s["device"], self.live_pretty))
+            action = "Reinstall ZanOS"
+        body += ("\n\nDo not turn off the computer during the work. The old "
+                 "settings are saved on the installed disk.")
+        dialog = Gtk.MessageDialog(
+            transient_for=self, modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE, text=heading)
+        dialog.set_title("ZanOS Installer")
+        dialog.format_secondary_text(body)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button(action, 1)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        response = dialog.run()
+        dialog.destroy()
+        if response == 1:
+            self.start_operation()
+
+    def start_operation(self):
+        if self.busy or self.selected is None or not self.alive:
+            return
+        mode = self.mode
+        if mode == "repair" and self.selected.get("state") == "newer":
+            return
+        self.clear_log()
+        self.log_used = True
+        self.log_card.show()
+        if mode == "repair":
+            self.set_banner("warn", "Repairing ZanOS\u2026",
+                            "Copying the system files. Keep this window open.")
+        else:
+            self.set_banner("warn", "Reinstalling ZanOS\u2026",
+                            "Copying the system files. Keep this window open.")
+        self.set_note("Do not turn off the computer. A password window "
+                      "appears if the system asks for one.", "info")
+        self.set_busy(True)
+        device = self.selected["device"]
+        threading.Thread(target=self._operation_worker,
+                         args=(mode, device), daemon=True).start()
+
+    def _operation_worker(self, mode, device):
+        last = ""
+        try:
+            process = subprocess.Popen(
+                ["pkexec", APPLY, "--" + mode, device],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1)
+            for line in process.stdout:
+                if line.strip():
+                    last = line.strip()
+                GLib.idle_add(self.append_log, line)
+            code = process.wait()
+        except Exception as error:
+            code, last = 1, str(error)
+        GLib.idle_add(self._operation_done, mode, code, last)
+
+    def _operation_done(self, mode, code, last):
+        if not self.alive:
+            return False
+        self.set_busy(False)
+        if code == 0:
+            self.done = True
+            if mode == "repair":
+                self.set_banner("on", "ZanOS is repaired",
+                                "The system files now come from this image.")
+                self.set_note("Restart the computer and remove the stick. "
+                              "Your files, accounts and settings stay.", "ok")
+            else:
+                self.set_banner("on", "ZanOS is reinstalled",
+                                "The system files and settings now come from "
+                                "this image.")
+                self.set_note("Restart the computer and remove the stick. "
+                              "Your home folders, accounts and network "
+                              "connections stay.", "ok")
+        elif code == 7:
+            self.set_banner("warn", "Finished with a warning",
+                            "The system files are in place, but the boot "
+                            "files need a check.")
+            self.set_note(last or "Read the messages above.", "warn")
+        elif code in (126, 127):
+            self.set_banner("warn", "Not allowed or cancelled",
+                            "The work did not run.")
+            self.set_note("The work was not allowed or was cancelled. "
+                          "Nothing was changed.", "warn")
+        elif code == 3:
+            self.set_banner("off", "Live system needed",
+                            "Start the ZanOS image to repair or reinstall.")
+            self.set_note(last or "This is not the live system.", "warn")
+        else:
+            self.set_banner("err", "Stopped",
+                            "The work ended with an error. Read the details "
+                            "above.")
+            self.set_note(last or "The work failed (code %s)." % code, "err")
+        self.update_primary()
+        return False
+
+
+def main():
+    window = Window()
+    window.show()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

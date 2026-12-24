@@ -109,3 +109,10 @@ unzip
 mc
 lynx
 net-tools
+# Windows 11 Pro in a VM (Windows Mode)
+qemu-system-x86
+qemu-system-gui
+qemu-utils
+ovmf
+swtpm
+swtpm-tools

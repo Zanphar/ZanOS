@@ -353,6 +353,15 @@ apply_overlay() {
   # Files copied from a Windows drive arrive with mode 0777. A world-writable
   # /etc breaks services such as sendmail, so set normal modes here.
   chmod 755 "$CHROOT/etc" "$CHROOT/usr/local/bin" 2>/dev/null || true
+  chmod 644 "$CHROOT"/etc/xdg/autostart/zanos-*.desktop 2>/dev/null || true
+  # The sound volume is one setting for the whole system. Every normal
+  # account is in the audio group, so all accounts can save the level.
+  install -d -m 775 "$CHROOT/var/lib/zanos" 2>/dev/null || true
+  chown root:audio "$CHROOT/var/lib/zanos" 2>/dev/null || true
+  if [ -f "$CHROOT/var/lib/zanos/volume" ]; then
+    chown root:audio "$CHROOT/var/lib/zanos/volume" 2>/dev/null || true
+    chmod 664 "$CHROOT/var/lib/zanos/volume" 2>/dev/null || true
+  fi
   find "$CHROOT/etc/skel" -type d -exec chmod 755 {} + 2>/dev/null || true
   find "$CHROOT/etc/skel" -type f -exec chmod 644 {} + 2>/dev/null || true
   # A desktop launcher must be executable, or Xfce asks "Untrusted

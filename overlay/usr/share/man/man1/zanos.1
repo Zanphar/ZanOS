@@ -31,6 +31,12 @@ grid button on the top panel. Type to search and press Escape to close it.
 The dock at the bottom of the screen holds the common programs and the
 Trashcan. The dock icons are locked. If the dock closes, it starts again.
 .TP
+.B Sound volume
+The sound starts at 50%, not at the maximum. Change the volume with
+\fBPulseAudio Volume Control\fR in the App Drawer or the menu. ZanOS saves
+the level for the whole system in \fB/var/lib/zanos/volume\fR and puts it
+back at the next sign-in. All accounts on the computer share the same level.
+.TP
 .B User Accounts
 Open \fBUser Accounts\fR in the menu or the App Drawer to add, change or
 remove normal accounts. You can set a full name, a password and the role
@@ -68,9 +74,19 @@ and remove the stick when the upgrade is finished.
 .TP
 .B ZanOS Installer
 On the live system, open \fBZanOS Installer\fR on the desktop or in the App
-Drawer. It starts the Calamares installer. The installer creates your account
-with your password, sets the root password that you enter, and removes the
-live account \fBzanos\fR from the disk.
+Drawer. It offers three choices: \fBInstall ZanOS\fR, \fBRepair ZanOS\fR and
+\fBReinstall ZanOS\fR. \fBInstall ZanOS\fR starts the Calamares installer.
+The installer creates your account with your password, sets the root password
+that you enter, and removes the live account \fBzanos\fR from the disk.
+\fBRepair ZanOS\fR and \fBReinstall ZanOS\fR list the installed ZanOS systems
+on the computer. Repair puts the system files, programs and boot files from
+the image back and keeps your files, accounts, settings, network settings
+and server data. Reinstall puts the system files in place again and resets
+the system settings to the defaults in the image; your home folders,
+accounts, passwords, network connections and server data stay. Both save the
+old \fB/etc\fR and \fB/boot\fR in
+\fB/var/backups/zanos\-repair\-\fIdate\fR or
+\fB/var/backups/zanos\-reinstall\-\fIdate\fR on the installed disk.
 .TP
 .B ZanOS inside Windows (Zubi)
 On Windows, unpack the ZanOS Zubi folder and run \fBInstall-ZanOS.cmd\fR.
@@ -200,7 +216,34 @@ the boot files cannot be updated, it puts the old boot menu back and exits
 with status 7.
 .TP
 .B zanos\-installer
-Start the ZanOS Installer (Calamares) through \fBpkexec\fR(1).
+Open the ZanOS Installer window. Install starts Calamares through
+\fBpkexec\fR(1); Repair and Reinstall start zanos\-installer\-apply.
+.TP
+.B zanos\-installer\-calamares
+Start the Calamares installer through \fBpkexec\fR(1). The stale live
+\fB/etc/fstab\fR file is moved away while Calamares runs and then put back,
+and the X bell is off while it runs.
+.TP
+.B zanos\-installer\-apply \-\-list
+Print one line for each installed ZanOS system on the disks: disk device,
+version, name, size and state (\fBolder\fR, \fBsame\fR or \fBnewer\fR than
+the live image).
+.TP
+.B zanos\-installer\-apply \-\-repair \fIDEVICE\fR
+Repair the installed ZanOS on \fIDEVICE\fR from the live image. The system
+files, programs and boot files come from the image; home folders, accounts,
+passwords, settings, network settings and server data stay. It saves the old
+settings in \fB/var/backups/zanos\-repair\-\fIdate\fR on the installed disk.
+It runs on the live system only; otherwise it exits with status 3.
+.TP
+.B zanos\-installer\-apply \-\-reinstall \fIDEVICE\fR
+Install the system files from the live image on \fIDEVICE\fR again and reset
+the system settings to the defaults in the image. Home folders, accounts,
+passwords, network connections and server data stay. It saves the old
+settings in \fB/var/backups/zanos\-reinstall\-\fIdate\fR on the installed
+disk. It runs on the live system only; otherwise it exits with status 3.
+If the boot files cannot be updated, it puts the old boot menu back and
+exits with status 7.
 .TP
 .B zanos\-drawer
 Open the ZanOS App Drawer.
@@ -208,6 +251,14 @@ Open the ZanOS App Drawer.
 .B zanos\-wallpaper, zanos\-plank
 Start the ZanOS wallpaper and the dock. The desktop starts these at sign-in;
 you do not usually start them yourself.
+.TP
+.B zanos\-volume
+Put the saved sound volume on the default output at sign-in, then save each
+change the user makes. On the first start it sets 50% instead of the
+maximum. The level is saved in \fB/var/lib/zanos/volume\fR and all accounts
+share it.
+\fBzanos\-volume \-\-get\fR prints the saved level and
+\fBzanos\-volume \-\-set\fR \fIN\fR saves \fIN\fR percent.
 .TP
 .B zanos\-fail2ban\-status
 Write the Fail2Ban state for Server Setup. A systemd timer runs this command

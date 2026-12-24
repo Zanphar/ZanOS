@@ -1,0 +1,1599 @@
+#!/usr/bin/python3
+# ZanOS Windows Mode - run Windows 11 Pro in a virtual machine.
+#
+# Windows Mode runs a full Windows 11 Pro system in a QEMU virtual machine
+# with UEFI (OVMF) and a TPM 2.0 device, which Windows 11 needs.
+#
+#   zanos-windows-mode            open the window
+#   zanos-windows-mode --status   print the state, then exit
+#   zanos-windows-mode --start    start the machine without a window
+import os
+import shutil
+import signal
+import socket
+import json
+import subprocess
+import sys
+import threading
+import time
+import hashlib
+import webbrowser
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+APP_NAME = "Windows Mode"
+_HOME = os.path.expanduser("~")
+STATE_DIR = os.path.join(_HOME, ".config", "zanOS")
+STATE_FILE = os.path.join(STATE_DIR, "windows-mode.conf")
+CACHE_DIR = os.path.join(_HOME, ".cache", "zanOS")
+PID_FILE = os.path.join(CACHE_DIR, "windows-mode.pid")
+SWTPM_PID_FILE = os.path.join(CACHE_DIR, "windows-mode-swtpm.pid")
+QMP_SOCK = os.path.join(CACHE_DIR, "windows-mode-qmp.sock")
+VM_DIR = os.path.join(_HOME, ".local", "share", "zanOS", "windows-mode")
+ISO_DEFAULT = os.path.join(VM_DIR, "Windows11Pro.iso")
+DISK_DEFAULT = os.path.join(VM_DIR, "windows11.qcow2")
+SWTPM_DIR = os.path.join(VM_DIR, "swtpm")
+SWTPM_SOCK = os.path.join(SWTPM_DIR, "swtpm.sock")
+AUTOSTART_DIR = os.path.join(_HOME, ".config", "autostart")
+AUTOSTART_FILE = os.path.join(AUTOSTART_DIR, "zanos-windows-mode.desktop")
+SHARED_DEFAULT = os.path.join(_HOME, "WindowsShared")
+
+DEFAULT_RAM = 4096
+DEFAULT_DISK = 64
+GB = 1024 * 1024 * 1024
+
+CSS = b"""
+@define-color zwin_accent #0078d4;
+@define-color zwin_ok #2f9e6e;
+@define-color zwin_warn #d18f00;
+@define-color zwin_err #d9534f;
+
+#zwin { background-color: @theme_bg_color; color: @theme_fg_color; }
+label.zwin-title { font-size: 24px; font-weight: 800; color: @theme_fg_color; }
+label.zwin-sub { font-size: 13px; color: alpha(@theme_fg_color, 0.62); }
+label.zwin-sec { font-size: 12px; font-weight: 700; color: alpha(@theme_fg_color, 0.55); }
+label.zwin-name { font-size: 14px; font-weight: 600; color: @theme_fg_color; }
+label.zwin-meta { font-size: 12px; color: alpha(@theme_fg_color, 0.58); }
+label.zwin-state { font-size: 12px; color: alpha(@theme_fg_color, 0.68); }
+label.zwin-dot-on { color: @zwin_ok; font-size: 11px; }
+label.zwin-dot-off { color: alpha(@theme_fg_color, 0.30); font-size: 11px; }
+label.zwin-dot-warn { color: @zwin_warn; font-size: 11px; }
+label.zwin-note { font-size: 12px; color: alpha(@theme_fg_color, 0.62); }
+label.zwin-note-ok { font-size: 12px; color: @zwin_ok; }
+label.zwin-note-warn { font-size: 12px; color: @zwin_warn; }
+label.zwin-note-err { font-size: 12px; color: @zwin_err; }
+box.zwin-card { background-color: alpha(@theme_fg_color, 0.045); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 14px; }
+box.zwin-row { padding: 10px 14px; }
+separator.zwin-sep { background-color: alpha(@theme_fg_color, 0.08); min-height: 1px; margin: 0 14px; }
+box.zwin-banner { background-color: alpha(@zwin_accent, 0.14); border: 1px solid alpha(@zwin_accent, 0.38); border-radius: 14px; padding: 12px 16px; }
+button.zwin-primary { background-image: none; background-color: @zwin_accent; color: #ffffff; border: 1px solid #1a86e0; border-radius: 10px; padding: 9px 18px; font-weight: 600; box-shadow: none; text-shadow: none; }
+button.zwin-primary:hover { background-color: #1a86e0; }
+button.zwin-primary:disabled { background-color: alpha(@zwin_accent, 0.45); border-color: transparent; color: alpha(#ffffff, 0.75); }
+button.zwin-ghost { background-image: none; background-color: alpha(@theme_fg_color, 0.06); color: @theme_fg_color; border: 1px solid alpha(@theme_fg_color, 0.14); border-radius: 10px; padding: 9px 16px; font-weight: 600; box-shadow: none; text-shadow: none; }
+button.zwin-ghost:hover { background-color: alpha(@theme_fg_color, 0.12); }
+button.zwin-ghost:disabled { color: alpha(@theme_fg_color, 0.40); border-color: alpha(@theme_fg_color, 0.10); }
+button.zwin-icon { background-image: none; background-color: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@theme_fg_color, 0.12); border-radius: 9px; padding: 6px; box-shadow: none; color: @theme_fg_color; }
+button.zwin-icon:hover { background-color: alpha(@theme_fg_color, 0.12); }
+"""
+
+
+def run(cmd, timeout=120):
+    try:
+        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=timeout)
+        return done.returncode, done.stdout
+    except Exception as error:
+        return 1, str(error)
+
+
+def read_config():
+    cfg = {"enabled": False, "iso_url": "", "iso_path": "", "ram": DEFAULT_RAM,
+           "disk": DEFAULT_DISK, "shared_folder": SHARED_DEFAULT, "autostart": False,
+           "iso_sha256": "", "paused": False}
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as handle:
+            for line in handle:
+                key, sep, value = line.partition("=")
+                if not sep:
+                    continue
+                key = key.strip()
+                value = value.strip()
+                if key == "enabled":
+                    cfg["enabled"] = (value.lower() == "true")
+                elif key == "iso_url":
+                    cfg["iso_url"] = value
+                elif key == "iso_path":
+                    cfg["iso_path"] = value
+                elif key == "ram":
+                    try:
+                        cfg["ram"] = int(value)
+                    except ValueError:
+                        pass
+                elif key == "disk":
+                    try:
+                        cfg["disk"] = int(value)
+                    except ValueError:
+                        pass
+                elif key == "shared_folder":
+                    cfg["shared_folder"] = value or SHARED_DEFAULT
+                elif key == "autostart":
+                    cfg["autostart"] = (value.lower() == "true")
+                elif key == "iso_sha256":
+                    cfg["iso_sha256"] = value
+                elif key == "paused":
+                    cfg["paused"] = (value.lower() == "true")
+    except OSError:
+        pass
+    if not cfg["iso_path"]:
+        cfg["iso_path"] = ISO_DEFAULT
+    if not cfg["shared_folder"]:
+        cfg["shared_folder"] = SHARED_DEFAULT
+    return cfg
+
+
+def save_config(cfg):
+    try:
+        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+        with open(STATE_FILE, "w", encoding="utf-8") as handle:
+            handle.write("enabled=%s\n" % ("true" if cfg.get("enabled") else "false"))
+            handle.write("iso_url=%s\n" % cfg.get("iso_url", ""))
+            handle.write("iso_path=%s\n" % cfg.get("iso_path", ISO_DEFAULT))
+            handle.write("ram=%d\n" % cfg.get("ram", DEFAULT_RAM))
+            handle.write("disk=%d\n" % cfg.get("disk", DEFAULT_DISK))
+            handle.write("shared_folder=%s\n" % cfg.get("shared_folder", SHARED_DEFAULT))
+            handle.write("autostart=%s\n" % ("true" if cfg.get("autostart") else "false"))
+            handle.write("iso_sha256=%s\n" % cfg.get("iso_sha256", ""))
+            handle.write("paused=%s\n" % ("true" if cfg.get("paused") else "false"))
+    except OSError:
+        pass
+
+
+def pid_alive():
+    try:
+        with open(PID_FILE, "r", encoding="utf-8") as handle:
+            pid = int(handle.read().strip())
+    except (OSError, ValueError):
+        return False, None
+    try:
+        os.kill(pid, 0)
+        return True, pid
+    except OSError:
+        return False, pid
+
+
+def kill_pid(pid):
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        pass
+    for _ in range(20):
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.25)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def swtpm_pid():
+    try:
+        with open(SWTPM_PID_FILE, "r", encoding="utf-8") as handle:
+            return int(handle.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def stop_swtpm():
+    pid = swtpm_pid()
+    if pid is not None:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except (OSError, ProcessLookupError):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (OSError, ProcessLookupError):
+                pass
+        time.sleep(1)
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (OSError, ProcessLookupError):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (OSError, ProcessLookupError):
+                pass
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except (OSError, ChildProcessError):
+            pass
+    try:
+        os.remove(SWTPM_PID_FILE)
+    except OSError:
+        pass
+    try:
+        os.remove(SWTPM_SOCK)
+    except OSError:
+        pass
+
+
+def qmp_send(command):
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(3)
+        s.connect(QMP_SOCK)
+        s.recv(4096)
+        s.sendall((json.dumps({"execute": "qmp_capabilities"}) + "\n").encode())
+        s.recv(4096)
+        s.sendall((json.dumps({"execute": command}) + "\n").encode())
+        data = s.recv(4096)
+        s.close()
+        return True, data.decode(errors="replace")
+    except Exception as error:
+        return False, str(error)
+
+
+def status_text():
+    alive, pid = pid_alive()
+    cfg = read_config()
+    if alive:
+        if cfg.get("paused"):
+            return "Windows 11 Pro is paused (pid %d)." % pid, "warn"
+        return "Windows 11 Pro is running (pid %d)." % pid, "on"
+    if cfg.get("enabled"):
+        return "Enabled, but the machine is not running.", "warn"
+    return "Disabled. Windows 11 Pro is not running.", "off"
+
+
+def disk_size_gb(path):
+    try:
+        code, out = run(["qemu-img", "info", "--output=json", path], timeout=30)
+        if code == 0:
+            import json as _j
+            data = _j.loads(out)
+            vsize = data.get("virtual-size", 0)
+            return vsize / GB
+    except Exception:
+        pass
+    return None
+
+
+def list_snapshots(path):
+    code, out = run(["qemu-img", "snapshot", "-l", path], timeout=60)
+    snaps = []
+    if code == 0:
+        for line in out.splitlines():
+            line = line.strip()
+            if not line or line.startswith("Snapshot list:") or line.startswith("ID"):
+                continue
+            parts = line.split()
+            if len(parts) >= 2:
+                snaps.append(parts[0] if parts[0].isdigit() else parts[-1])
+    # fallback: collect names after ID column heuristically
+    names = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line or "Snapshot list" in line or line.startswith("ID"):
+            continue
+        # qemu-img output: ID TAG VM SIZE DATE
+        cols = line.split()
+        if len(cols) >= 2:
+            names.append(cols[1])
+    return names if names else snaps
+
+
+def sha256_file(path, progress=None):
+    h = hashlib.sha256()
+    size = os.path.getsize(path)
+    done = 0
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            h.update(chunk)
+            done += len(chunk)
+            if progress:
+                try:
+                    progress(int(done * 100 / size) if size else 0)
+                except Exception:
+                    pass
+    return h.hexdigest()
+
+
+# ---------- core enable/disable ----------
+
+def missing_tools():
+    missing = []
+    packages = []
+    if shutil.which("qemu-system-x86_64") is None:
+        missing.append("qemu-system-x86_64 (from qemu-system-x86)")
+        packages.append("qemu-system-x86")
+        packages.append("qemu-system-gui")
+    if shutil.which("qemu-img") is None:
+        missing.append("qemu-img (from qemu-utils)")
+        packages.append("qemu-utils")
+    if shutil.which("swtpm") is None:
+        missing.append("swtpm")
+        packages.append("swtpm")
+        packages.append("swtpm-tools")
+    ovmf_present = any(os.path.isfile(p) for p in (
+        "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+        "/usr/share/OVMF/OVMF_CODE.secboot.fd",
+        "/usr/share/ovmf/OVMF_CODE_4M.secboot.fd",
+        "/usr/share/ovmf/OVMF_CODE.secboot.fd",
+        "/usr/share/qemu/OVMF.secboot.fd",
+        "/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "/usr/share/OVMF/OVMF_CODE.fd"))
+    if not ovmf_present:
+        missing.append("OVMF firmware (from ovmf)")
+        packages.append("ovmf")
+    seen = set()
+    pkg_list = []
+    for p in packages:
+        if p not in seen:
+            seen.add(p)
+            pkg_list.append(p)
+    return missing, pkg_list
+
+
+def enable_vm(cfg, progress=None):
+    def note(t):
+        if progress:
+            try:
+                progress(t)
+            except Exception:
+                pass
+
+    try:
+        os.makedirs(VM_DIR, exist_ok=True)
+        os.makedirs(SWTPM_DIR, exist_ok=True)
+        os.makedirs(CACHE_DIR, exist_ok=True)
+    except OSError as error:
+        return False, "Could not create the VM folder: %s" % error
+
+    iso_path = cfg.get("iso_path") or ISO_DEFAULT
+    if not os.path.isfile(iso_path):
+        return False, ("No Windows 11 Pro ISO found at %s. Download it from the "
+                       "official Microsoft page, pick the file, then enable again."
+                       % iso_path)
+
+    miss, pkgs = missing_tools()
+    if miss:
+        return False, ("Windows Mode cannot start because these are missing: %s. "
+                       "Install them with: sudo apt install %s"
+                       % (", ".join(miss), " ".join(pkgs)))
+
+    # Disk space check before creating the disk.
+    try:
+        free = shutil.disk_usage(VM_DIR).free
+    except OSError:
+        free = None
+    disk_gb = int(cfg.get("disk", DEFAULT_DISK))
+    if free is not None and not os.path.isfile(DISK_DEFAULT):
+        needed = (disk_gb + 2) * GB
+        if free < needed:
+            return False, ("Not enough free space: need about %d GB, only %.1f GB "
+                           "free." % (disk_gb + 2, free / GB))
+
+    if not os.path.isfile(DISK_DEFAULT):
+        note("Creating the virtual disk...")
+        code, output = run(["qemu-img", "create", "-f", "qcow2",
+                            DISK_DEFAULT, "%dG" % disk_gb])
+        if code != 0:
+            return False, ("Could not create the disk (code %s). %s"
+                           % (code, output.strip().splitlines()[-1]
+                              if output.strip() else ""))
+
+    started_swtpm = False
+    if not os.path.exists(SWTPM_SOCK):
+        note("Starting the TPM...")
+        try:
+            proc = subprocess.Popen(["swtpm", "socket",
+                                     "--tpmstate", "dir=%s" % SWTPM_DIR,
+                                     "--ctrl", "type=unixio,path=%s" % SWTPM_SOCK,
+                                     "--tpm2"],
+                                    stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL,
+                                    start_new_session=True)
+            started_swtpm = True
+        except Exception as error:
+            return False, "Could not start swtpm: %s" % error
+        time.sleep(1)
+        if proc.poll() is not None or not os.path.exists(SWTPM_SOCK):
+            return False, ("Could not start swtpm. Check that swtpm is installed "
+                           "and try again.")
+        try:
+            with open(SWTPM_PID_FILE, "w", encoding="utf-8") as handle:
+                handle.write(str(proc.pid))
+        except OSError:
+            pass
+    else:
+        try:
+            os.remove(SWTPM_PID_FILE)
+        except OSError:
+            pass
+
+    ovmf_code = None
+    for candidate in ("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+                      "/usr/share/OVMF/OVMF_CODE.secboot.fd",
+                      "/usr/share/ovmf/OVMF_CODE_4M.secboot.fd",
+                      "/usr/share/ovmf/OVMF_CODE.secboot.fd",
+                      "/usr/share/qemu/OVMF_CODE_4M.secboot.fd",
+                      "/usr/share/OVMF/OVMF_CODE_4M.fd",
+                      "/usr/share/OVMF/OVMF_CODE.fd"):
+        if os.path.isfile(candidate):
+            ovmf_code = candidate
+            break
+    if ovmf_code is None:
+        return False, ("OVMF firmware not found. Install the ovmf package and try "
+                       "again.")
+
+    vars_template = None
+    for candidate in ("/usr/share/OVMF/OVMF_VARS_4M.ms.fd",
+                      "/usr/share/OVMF/OVMF_VARS_4M.secboot.fd",
+                      "/usr/share/OVMF/OVMF_VARS.ms.fd",
+                      "/usr/share/OVMF/OVMF_VARS.secboot.fd",
+                      "/usr/share/ovmf/OVMF_VARS_4M.ms.fd",
+                      "/usr/share/ovmf/OVMF_VARS_4M.fd",
+                      "/usr/share/OVMF/OVMF_VARS_4M.fd",
+                      "/usr/share/OVMF/OVMF_VARS.fd"):
+        if os.path.isfile(candidate):
+            vars_template = candidate
+            break
+    vars_path = os.path.join(VM_DIR, "OVMF_VARS.fd")
+    if not os.path.isfile(vars_path):
+        if vars_template is None:
+            return False, ("OVMF variables file not found. Install the ovmf "
+                           "package and try again.")
+        try:
+            shutil.copyfile(vars_template, vars_path)
+        except OSError as error:
+            return False, "Could not create the OVMF variables file: %s" % error
+
+    cmd = ["qemu-system-x86_64",
+           "-name", "Windows 11 Pro",
+           "-machine", "q35,smm=on",
+           "-m", str(cfg.get("ram", DEFAULT_RAM)),
+           "-smp", "2"]
+    if os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK):
+        cmd += ["-enable-kvm", "-cpu", "host"]
+    else:
+        cmd += ["-cpu", "qemu64"]
+    cmd += [
+           "-global", "driver=cfi.pflash01,property=secure,value=on",
+           "-drive", "if=pflash,format=raw,readonly=on,file=%s" % ovmf_code,
+           "-drive", "if=pflash,format=raw,file=%s" % vars_path,
+           "-drive", "file=%s,format=qcow2,if=virtio" % DISK_DEFAULT,
+           "-cdrom", iso_path,
+           "-boot", "d",
+           "-device", "virtio-net-pci,netdev=net0",
+           "-netdev", "user,id=net0",
+           "-chardev", "socket,id=chrtpm,path=%s" % SWTPM_SOCK,
+           "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+           "-device", "tpm-tis,tpmdev=tpm0",
+           "-usb", "-device", "usb-tablet",
+           "-device", "virtio-serial-pci",
+           "-chardev", "spicevmc,id=vdagent,name=vdagent",
+           "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
+           "-vga", "qxl",
+           "-spice", "port=5930,disable-ticketing=on",
+           "-qmp", "unix:%s,server,nowait" % QMP_SOCK]
+    # shared folder (9p)
+    shared = cfg.get("shared_folder") or SHARED_DEFAULT
+    try:
+        os.makedirs(shared, exist_ok=True)
+    except OSError:
+        pass
+    if os.path.isdir(shared):
+        cmd += ["-virtfs",
+                "local,path=%s,mount_tag=hostshare,security_model=mapped-xattr"
+                % shared]
+    # display backend
+    display_backend = "none"
+    if os.environ.get("DISPLAY"):
+        try:
+            help_output = subprocess.run(
+                ["qemu-system-x86_64", "-display", "help"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, timeout=10).stdout
+        except Exception:
+            help_output = ""
+        for candidate in ("gtk", "sdl"):
+            if candidate in help_output:
+                display_backend = candidate
+                break
+        else:
+            if "curses" in help_output and sys.stdout.isatty():
+                display_backend = "curses"
+    cmd += ["-display", display_backend]
+
+    log_path = os.path.join(VM_DIR, "qemu.log")
+    try:
+        log_handle = open(log_path, "w", encoding="utf-8")
+        proc = subprocess.Popen(cmd, stdout=log_handle, stderr=subprocess.STDOUT)
+    except Exception as error:
+        return False, "Could not start QEMU: %s" % error
+    time.sleep(2)
+    if proc.poll() is not None:
+        try:
+            log_handle.close()
+        except Exception:
+            pass
+        detail = ""
+        try:
+            with open(log_path, "r", encoding="utf-8") as handle:
+                lines = [line.strip() for line in handle if line.strip()]
+            if lines:
+                detail = " " + lines[-1]
+        except OSError:
+            pass
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
+        return False, "QEMU exited immediately (code %s).%s" % (proc.returncode,
+                                                                detail)
+    with open(PID_FILE, "w", encoding="utf-8") as handle:
+        handle.write(str(proc.pid))
+    cfg["enabled"] = True
+    cfg["paused"] = False
+    save_config(cfg)
+    return True, "Windows 11 Pro is starting in a virtual machine."
+
+
+def disable_vm(cfg):
+    alive, pid = pid_alive()
+    if alive and pid is not None:
+        kill_pid(pid)
+    try:
+        os.remove(PID_FILE)
+    except OSError:
+        pass
+    stop_swtpm()
+    try:
+        if os.path.exists(QMP_SOCK):
+            os.remove(QMP_SOCK)
+    except OSError:
+        pass
+    cfg["enabled"] = False
+    cfg["paused"] = False
+    save_config(cfg)
+    return True, "Windows Mode is disabled. The machine has stopped."
+
+
+def pause_vm():
+    ok, _ = qmp_send("stop")
+    if not ok:
+        alive, pid = pid_alive()
+        if alive and pid is not None:
+            try:
+                os.kill(pid, signal.SIGSTOP)
+                ok = True
+            except OSError:
+                ok = False
+    if ok:
+        cfg = read_config()
+        cfg["paused"] = True
+        save_config(cfg)
+    return ok
+
+
+def resume_vm():
+    ok, _ = qmp_send("cont")
+    if not ok:
+        alive, pid = pid_alive()
+        if alive and pid is not None:
+            try:
+                os.kill(pid, signal.SIGCONT)
+                ok = True
+            except OSError:
+                ok = False
+    if ok:
+        cfg = read_config()
+        cfg["paused"] = False
+        save_config(cfg)
+    return ok
+
+
+def set_autostart(enabled):
+    try:
+        if enabled:
+            os.makedirs(AUTOSTART_DIR, exist_ok=True)
+            with open(AUTOSTART_FILE, "w", encoding="utf-8") as handle:
+                handle.write("[Desktop Entry]\n")
+                handle.write("Type=Application\n")
+                handle.write("Name=Windows Mode\n")
+                handle.write("Exec=zanos-windows-mode --start\n")
+                handle.write("Terminal=false\n")
+                handle.write("X-GNOME-Autostart-enabled=true\n")
+        else:
+            try:
+                os.remove(AUTOSTART_FILE)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def cleanup_vm():
+    disable_vm(read_config())
+    for p in (PID_FILE, SWTPM_PID_FILE, QMP_SOCK):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    stop_swtpm()
+    try:
+        shutil.rmtree(VM_DIR)
+    except OSError:
+        pass
+    cfg = read_config()
+    cfg["enabled"] = False
+    cfg["paused"] = False
+    cfg["iso_path"] = ISO_DEFAULT
+    save_config(cfg)
+    return True, "Windows Mode files removed."
+
+
+# ---------- Window ----------
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Windows Mode")
+        self.set_name("zwin")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_default_size(820, 700)
+        self.set_border_width(18)
+        self.alive = True
+        self.busy = False
+        self._hidden = False
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(outer)
+
+        # Header
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        title = Gtk.Label(label="Windows Mode", xalign=0)
+        title.get_style_context().add_class("zwin-title")
+        subtitle = Gtk.Label(
+            label="Run Windows 11 Pro in a virtual machine on ZanOS.", xalign=0)
+        subtitle.get_style_context().add_class("zwin-sub")
+        titles.pack_start(title, False, False, 0)
+        titles.pack_start(subtitle, False, False, 0)
+        header.pack_start(titles, True, True, 0)
+
+        self.refresh_button = Gtk.Button(valign=Gtk.Align.CENTER,
+                                        tooltip_text="Check the state again")
+        self.refresh_button.set_image(Gtk.Image.new_from_icon_name(
+            "view-refresh-symbolic", Gtk.IconSize.BUTTON))
+        self.refresh_button.get_style_context().add_class("zwin-icon")
+        self.refresh_button.connect("clicked", lambda _b: self.refresh())
+        header.pack_start(self.refresh_button, False, False, 0)
+        outer.pack_start(header, False, False, 0)
+
+        # Banner status
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        banner.get_style_context().add_class("zwin-banner")
+        self.mode_dot = Gtk.Label(label="\u25cf", valign=Gtk.Align.CENTER)
+        self.mode_dot.get_style_context().add_class("zwin-dot-off")
+        banner.pack_start(self.mode_dot, False, False, 0)
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.mode_title = Gtk.Label(label="Checking\u2026", xalign=0)
+        self.mode_title.get_style_context().add_class("zwin-name")
+        self.mode_sub = Gtk.Label(label="", xalign=0)
+        self.mode_sub.get_style_context().add_class("zwin-meta")
+        self.mode_sub.set_line_wrap(True)
+        mode_box.pack_start(self.mode_title, False, False, 0)
+        mode_box.pack_start(self.mode_sub, False, False, 0)
+        banner.pack_start(mode_box, True, True, 0)
+        outer.pack_start(banner, False, False, 0)
+
+        # Notebook
+        notebook = Gtk.Notebook()
+        outer.pack_start(notebook, True, True, 0)
+
+        # ---- Tab: Control ----
+        control = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        control.set_border_width(12)
+        notebook.append_page(control, Gtk.Label(label="Control"))
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.enable_button = Gtk.Button(label="Enable / Start")
+        self.enable_button.get_style_context().add_class("zwin-primary")
+        self.enable_button.connect("clicked", self.on_enable)
+        actions.pack_start(self.enable_button, False, False, 0)
+
+        self.disable_button = Gtk.Button(label="Disable / Stop")
+        self.disable_button.get_style_context().add_class("zwin-ghost")
+        self.disable_button.connect("clicked", self.on_disable)
+        actions.pack_start(self.disable_button, False, False, 0)
+
+        self.pause_button = Gtk.Button(label="Pause")
+        self.pause_button.get_style_context().add_class("zwin-ghost")
+        self.pause_button.connect("clicked", self.on_pause)
+        actions.pack_start(self.pause_button, False, False, 0)
+
+        self.resume_button = Gtk.Button(label="Resume")
+        self.resume_button.get_style_context().add_class("zwin-ghost")
+        self.resume_button.connect("clicked", self.on_resume)
+        actions.pack_start(self.resume_button, False, False, 0)
+
+        self.restart_button = Gtk.Button(label="Restart")
+        self.restart_button.get_style_context().add_class("zwin-ghost")
+        self.restart_button.connect("clicked", self.on_restart)
+        actions.pack_start(self.restart_button, False, False, 0)
+
+        control.pack_start(actions, False, False, 0)
+
+        self.crash_label = Gtk.Label(xalign=0)
+        self.crash_label.get_style_context().add_class("zwin-note-warn")
+        self.crash_label.set_line_wrap(True)
+        control.pack_start(self.crash_label, False, False, 0)
+
+        # Shared folder info
+        info = Gtk.Label(
+            label="Shared folder: host folder is mounted in the guest as "
+                  "'hostshare' (9p). In Windows, install the 9p/virtio driver "
+                  "or use the SPICE agent for clipboard/mouse.",
+            xalign=0)
+        info.get_style_context().add_class("zwin-meta")
+        info.set_line_wrap(True)
+        control.pack_start(info, False, False, 0)
+
+        # ---- Tab: Setup ----
+        setup = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        setup.set_border_width(12)
+        notebook.append_page(setup, Gtk.Label(label="Setup"))
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card.get_style_context().add_class("zwin-card")
+        setup.pack_start(card, False, False, 0)
+
+        def add_row(parent, label_text, widget, hint=None):
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.get_style_context().add_class("zwin-row")
+            lbl = Gtk.Label(label=label_text, xalign=0)
+            lbl.get_style_context().add_class("zwin-name")
+            row.pack_start(lbl, False, False, 0)
+            row.pack_start(widget, True, True, 0)
+            if hint:
+                h = Gtk.Label(label=hint, xalign=0)
+                h.get_style_context().add_class("zwin-meta")
+                h.set_line_wrap(True)
+                row.pack_start(h, False, False, 0)
+            parent.pack_start(row, False, False, 0)
+            sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+            sep.get_style_context().add_class("zwin-sep")
+            parent.pack_start(sep, False, False, 0)
+
+        cfg = read_config()
+
+        # Onboarding button
+        onb_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        onb_btn = Gtk.Button(label="Run first-run setup wizard")
+        onb_btn.get_style_context().add_class("zwin-ghost")
+        onb_btn.connect("clicked", self.on_onboarding)
+        onb_box.pack_start(onb_btn, False, False, 0)
+        add_row(card, "Onboarding", onb_box,
+                "Guided flow: tool check, ISO download, disk creation.")
+
+        # ISO download page
+        download_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        download_button = Gtk.Button(label="Open Windows 11 download page")
+        download_button.get_style_context().add_class("zwin-ghost")
+        download_button.connect("clicked", self.on_open_download_page)
+        download_box.pack_start(download_button, False, False, 0)
+        add_row(card, "Get the ISO", download_box,
+                "Microsoft does not provide a direct ISO link. Download Windows "
+                "11 Pro from the official page, then pick the file below.")
+
+        iso_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.iso_path_entry = Gtk.Entry()
+        self.iso_path_entry.set_text(cfg.get("iso_path", ISO_DEFAULT))
+        iso_box.pack_start(self.iso_path_entry, True, True, 0)
+        browse = Gtk.Button(label="Browse\u2026")
+        browse.get_style_context().add_class("zwin-ghost")
+        browse.connect("clicked", self.on_browse_iso)
+        iso_box.pack_start(browse, False, False, 0)
+        add_row(card, "Local ISO file", iso_box, "Windows 11 Pro ISO on disk.")
+
+        # ISO checksum
+        checksum_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.iso_sha_entry = Gtk.Entry()
+        self.iso_sha_entry.set_text(cfg.get("iso_sha256", ""))
+        self.iso_sha_entry.set_placeholder_text("expected SHA-256 (optional)")
+        checksum_box.pack_start(self.iso_sha_entry, True, True, 0)
+        verify_btn = Gtk.Button(label="Verify now")
+        verify_btn.get_style_context().add_class("zwin-ghost")
+        verify_btn.connect("clicked", self.on_verify_iso)
+        checksum_box.pack_start(verify_btn, False, False, 0)
+        add_row(card, "ISO checksum", checksum_box,
+                "Optional: catches a corrupted download before a long install.")
+
+        self.ram_entry = Gtk.Entry()
+        self.ram_entry.set_text(str(cfg.get("ram", DEFAULT_RAM)))
+        add_row(card, "RAM (MB)", self.ram_entry, "Memory for the virtual machine.")
+
+        self.disk_entry = Gtk.Entry()
+        self.disk_entry.set_text(str(cfg.get("disk", DEFAULT_DISK)))
+        add_row(card, "Disk size (GB)", self.disk_entry,
+                "Size of the virtual disk.")
+
+        # Shared folder
+        shared_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.shared_entry = Gtk.Entry()
+        self.shared_entry.set_text(cfg.get("shared_folder", SHARED_DEFAULT))
+        shared_box.pack_start(self.shared_entry, True, True, 0)
+        shared_browse = Gtk.Button(label="Browse\u2026")
+        shared_browse.get_style_context().add_class("zwin-ghost")
+        shared_browse.connect("clicked", self.on_browse_shared)
+        shared_box.pack_start(shared_browse, False, False, 0)
+        add_row(card, "Shared folder", shared_box,
+                "Folder shared with the guest (9p).")
+
+        # Tool check
+        tool_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        tool_btn = Gtk.Button(label="Check tools")
+        tool_btn.get_style_context().add_class("zwin-ghost")
+        tool_btn.connect("clicked", self.on_tool_check)
+        tool_box.pack_start(tool_btn, False, False, 0)
+        self.tool_label = Gtk.Label(xalign=0)
+        self.tool_label.get_style_context().add_class("zwin-meta")
+        self.tool_label.set_line_wrap(True)
+        tool_box.pack_start(self.tool_label, True, True, 0)
+        add_row(card, "Tool check", tool_box,
+                "Reports missing tools and the install command.")
+
+        # Autostart toggle
+        self.autostart_check = Gtk.CheckButton(label="Start Windows Mode on login")
+        self.autostart_check.set_active(bool(cfg.get("autostart")))
+        self.autostart_check.connect("toggled", self.on_autostart_toggled)
+        add_row(card, "Autostart", self.autostart_check,
+                "Starts the machine automatically when you log in.")
+
+        # ---- Tab: Snapshots ----
+        snap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        snap.set_border_width(12)
+        notebook.append_page(snap, Gtk.Label(label="Snapshots"))
+
+        snap_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.snap_name_entry = Gtk.Entry()
+        self.snap_name_entry.set_placeholder_text("snapshot name")
+        snap_actions.pack_start(self.snap_name_entry, True, True, 0)
+        create_snap_btn = Gtk.Button(label="Create snapshot")
+        create_snap_btn.get_style_context().add_class("zwin-primary")
+        create_snap_btn.connect("clicked", self.on_create_snapshot)
+        snap_actions.pack_start(create_snap_btn, False, False, 0)
+        snap.pack_start(snap_actions, False, False, 0)
+
+        self.snap_list = Gtk.ListBox()
+        snap_scroll = Gtk.ScrolledWindow()
+        snap_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        snap_scroll.add(self.snap_list)
+        snap.pack_start(snap_scroll, True, True, 0)
+
+        snap_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        restore_btn = Gtk.Button(label="Restore selected")
+        restore_btn.get_style_context().add_class("zwin-ghost")
+        restore_btn.connect("clicked", self.on_restore_snapshot)
+        snap_btns.pack_start(restore_btn, False, False, 0)
+        delete_snap_btn = Gtk.Button(label="Delete selected")
+        delete_snap_btn.get_style_context().add_class("zwin-ghost")
+        delete_snap_btn.connect("clicked", self.on_delete_snapshot)
+        snap_btns.pack_start(delete_snap_btn, False, False, 0)
+        refresh_snap_btn = Gtk.Button(label="Refresh")
+        refresh_snap_btn.get_style_context().add_class("zwin-ghost")
+        refresh_snap_btn.connect("clicked", lambda _b: self.refresh_snapshots())
+        snap_btns.pack_start(refresh_snap_btn, False, False, 0)
+        snap.pack_start(snap_btns, False, False, 0)
+
+        note_snap = Gtk.Label(
+            label="Snapshots are taken while the machine is stopped. Restoring "
+                  "replaces the current disk state.",
+            xalign=0)
+        note_snap.get_style_context().add_class("zwin-meta")
+        note_snap.set_line_wrap(True)
+        snap.pack_start(note_snap, False, False, 0)
+
+        # ---- Tab: Maintenance ----
+        maint = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        maint.set_border_width(12)
+        notebook.append_page(maint, Gtk.Label(label="Maintenance"))
+
+        resize_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.resize_entry = Gtk.Entry()
+        self.resize_entry.set_placeholder_text("new size in GB")
+        resize_box.pack_start(self.resize_entry, True, True, 0)
+        resize_btn = Gtk.Button(label="Grow disk")
+        resize_btn.get_style_context().add_class("zwin-ghost")
+        resize_btn.connect("clicked", self.on_resize_disk)
+        resize_box.pack_start(resize_btn, False, False, 0)
+        add_row_m = lambda lt, w, h=None: add_row(card, lt, w, h)
+        # reuse a fresh card
+        maint_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        maint_card.get_style_context().add_class("zwin-card")
+        maint.pack_start(maint_card, False, False, 0)
+
+        def add_row2(parent, label_text, widget, hint=None):
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.get_style_context().add_class("zwin-row")
+            lbl = Gtk.Label(label=label_text, xalign=0)
+            lbl.get_style_context().add_class("zwin-name")
+            row.pack_start(lbl, False, False, 0)
+            row.pack_start(widget, True, True, 0)
+            if hint:
+                h = Gtk.Label(label=hint, xalign=0)
+                h.get_style_context().add_class("zwin-meta")
+                h.set_line_wrap(True)
+                row.pack_start(h, False, False, 0)
+            parent.pack_start(row, False, False, 0)
+            sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+            sep.get_style_context().add_class("zwin-sep")
+            parent.pack_start(sep, False, False, 0)
+
+        add_row2(maint_card, "Grow disk", resize_box,
+                 "Grows the virtual disk. The guest must extend its partition.")
+
+        cleanup_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        cleanup_btn = Gtk.Button(label="Remove all Windows Mode files")
+        cleanup_btn.get_style_context().add_class("zwin-ghost")
+        cleanup_btn.connect("clicked", self.on_cleanup)
+        cleanup_box.pack_start(cleanup_btn, False, False, 0)
+        add_row2(maint_card, "Cleanup", cleanup_box,
+                 "Stops the VM and deletes the disk, ISO reference and TPM state.")
+
+        # Note area
+        self.note = Gtk.Label(xalign=0)
+        self.note.get_style_context().add_class("zwin-note")
+        self.note.set_line_wrap(True)
+        self.note.set_text(
+            "Windows 11 Pro is not downloaded automatically: Microsoft does not "
+            "provide a direct ISO link. Download the ISO from the official page, "
+            "pick it with Browse, then enable Windows Mode to start the machine.")
+        outer.pack_start(self.note, False, False, 0)
+
+        self.connect("delete-event", self.on_delete_event)
+        self.connect("destroy", self.on_destroy)
+        self.refresh()
+        self.refresh_snapshots()
+        GLib.timeout_add_seconds(5, self.on_tick)
+
+        # System tray
+        try:
+            self.tray = Gtk.StatusIcon.new_from_icon_name("computer")
+            self.tray.set_tooltip_text("Windows Mode")
+            self.tray.connect("activate", self._tray_activate)
+            self.tray.connect("popup-menu", self._tray_popup)
+        except Exception:
+            self.tray = None
+
+        # Autostart on login: if configured, start the VM shortly after open.
+        cfg2 = read_config()
+        if cfg2.get("autostart") and not pid_alive()[0]:
+            GLib.timeout_add_seconds(3, self._autostart_kick)
+
+    def _autostart_kick(self):
+        if not self.busy:
+            self.on_enable(None)
+        return False
+
+    def on_delete_event(self, _w, _e):
+        self.hide()
+        self._hidden = True
+        return True
+
+    def on_destroy(self, _widget):
+        self.alive = False
+        Gtk.main_quit()
+
+    def _tray_activate(self, _icon):
+        self.show_all()
+        self.present()
+        self._hidden = False
+
+    def _tray_popup(self, _icon, button, time):
+        menu = Gtk.Menu()
+        show = Gtk.MenuItem(label="Show window")
+        show.connect("activate", lambda _i: self._tray_activate(None))
+        menu.append(show)
+        alive, _ = pid_alive()
+        cfg = read_config()
+        if alive:
+            it = Gtk.MenuItem(label="Stop")
+            it.connect("activate", lambda _i: self.on_disable(None))
+            menu.append(it)
+            if cfg.get("paused"):
+                it2 = Gtk.MenuItem(label="Resume")
+                it2.connect("activate", lambda _i: self.on_resume(None))
+                menu.append(it2)
+            else:
+                it2 = Gtk.MenuItem(label="Pause")
+                it2.connect("activate", lambda _i: self.on_pause(None))
+                menu.append(it2)
+        else:
+            it = Gtk.MenuItem(label="Start")
+            it.connect("activate", lambda _i: self.on_enable(None))
+            menu.append(it)
+        quit_item = Gtk.MenuItem(label="Quit")
+        quit_item.connect("activate", lambda _i: Gtk.main_quit())
+        menu.append(quit_item)
+        menu.show_all()
+        menu.popup(None, None, Gtk.StatusIcon.position_menu, self.tray, button, time)
+
+    def on_tick(self):
+        if self.alive and not self.busy:
+            self.refresh()
+            self._check_crash()
+        return True
+
+    def _check_crash(self):
+        cfg = read_config()
+        if not cfg.get("enabled") or cfg.get("paused"):
+            self.crash_label.set_text("")
+            return
+        alive, _ = pid_alive()
+        if not alive:
+            self.crash_label.set_text(
+                "Windows Mode stopped unexpectedly. Use Restart to start it again.")
+        else:
+            self.crash_label.set_text("")
+
+    def set_note(self, text, kind="info"):
+        context = self.note.get_style_context()
+        for name in ("zwin-note", "zwin-note-ok", "zwin-note-warn",
+                     "zwin-note-err"):
+            context.remove_class(name)
+        context.add_class({"ok": "zwin-note-ok", "warn": "zwin-note-warn",
+                           "err": "zwin-note-err"}.get(kind, "zwin-note"))
+        self.note.set_text(text)
+
+    def set_dot(self, css_class):
+        context = self.mode_dot.get_style_context()
+        for name in ("zwin-dot-on", "zwin-dot-off", "zwin-dot-warn"):
+            context.remove_class(name)
+        context.add_class(css_class)
+
+    def refresh(self):
+        alive, _pid = pid_alive()
+        cfg = read_config()
+        text, kind = status_text()
+        self.mode_title.set_text("Running" if alive else
+                                 ("Enabled" if cfg["enabled"] else "Disabled"))
+        self.mode_sub.set_text(text)
+        self.set_dot({"on": "zwin-dot-on", "warn": "zwin-dot-warn",
+                      "off": "zwin-dot-off"}[kind])
+        self.enable_button.set_sensitive(not self.busy and not alive)
+        self.disable_button.set_sensitive(not self.busy and (alive or cfg["enabled"]))
+        self.pause_button.set_sensitive(not self.busy and alive and not cfg.get("paused"))
+        self.resume_button.set_sensitive(not self.busy and alive and cfg.get("paused"))
+        self.restart_button.set_sensitive(not self.busy)
+
+    # ---- handlers ----
+    def on_open_download_page(self, _button):
+        webbrowser.open("https://www.microsoft.com/software-download/windows11")
+
+    def on_browse_iso(self, _button):
+        dialog = Gtk.FileChooserDialog(
+            title="Pick a Windows 11 Pro ISO",
+            parent=self, action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                           Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.iso_path_entry.set_text(dialog.get_filename())
+        dialog.destroy()
+
+    def on_browse_shared(self, _button):
+        dialog = Gtk.FileChooserDialog(
+            title="Pick a shared folder",
+            parent=self, action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                           Gtk.STOCK_OK, Gtk.ResponseType.OK)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.shared_entry.set_text(dialog.get_filename())
+        dialog.destroy()
+
+    def gather_config(self):
+        cfg = read_config()
+        cfg["iso_path"] = self.iso_path_entry.get_text().strip() or ISO_DEFAULT
+        try:
+            cfg["ram"] = int(self.ram_entry.get_text().strip())
+        except ValueError:
+            cfg["ram"] = DEFAULT_RAM
+        try:
+            cfg["disk"] = int(self.disk_entry.get_text().strip())
+        except ValueError:
+            cfg["disk"] = DEFAULT_DISK
+        cfg["shared_folder"] = self.shared_entry.get_text().strip() or SHARED_DEFAULT
+        cfg["iso_sha256"] = self.iso_sha_entry.get_text().strip()
+        cfg["autostart"] = bool(self.autostart_check.get_active())
+        return cfg
+
+    def on_enable(self, _button):
+        if self.busy:
+            return
+        cfg = self.gather_config()
+        save_config(cfg)
+        set_autostart(cfg.get("autostart", False))
+        self.busy = True
+        self.set_note("Preparing Windows 11 Pro\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._enable_worker, args=(cfg,), daemon=True).start()
+
+    def _enable_worker(self, cfg):
+        def progress(t):
+            GLib.idle_add(self.set_note, t, "info")
+        ok, msg = enable_vm(cfg, progress=progress)
+        GLib.idle_add(self._done, ok, msg)
+
+    def _done(self, ok, text):
+        self.busy = False
+        self.set_note(text, "ok" if ok else "err")
+        self.refresh()
+        self.refresh_snapshots()
+        return False
+
+    def on_disable(self, _button):
+        if self.busy:
+            return
+        self.busy = True
+        self.set_note("Stopping Windows 11 Pro\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._disable_worker, daemon=True).start()
+
+    def _disable_worker(self):
+        cfg = read_config()
+        ok, msg = disable_vm(cfg)
+        GLib.idle_add(self._done, ok, msg)
+
+    def on_pause(self, _button):
+        if pause_vm():
+            self.set_note("Windows Mode paused.", "ok")
+        else:
+            self.set_note("Could not pause Windows Mode.", "err")
+        self.refresh()
+
+    def on_resume(self, _button):
+        if resume_vm():
+            self.set_note("Windows Mode resumed.", "ok")
+        else:
+            self.set_note("Could not resume Windows Mode.", "err")
+        self.refresh()
+
+    def on_restart(self, _button):
+        if self.busy:
+            return
+        self.busy = True
+        self.set_note("Restarting Windows Mode\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._restart_worker, daemon=True).start()
+
+    def _restart_worker(self):
+        cfg = read_config()
+        disable_vm(cfg)
+        time.sleep(1)
+        cfg = read_config()
+        cfg["enabled"] = True
+        ok, msg = enable_vm(cfg, progress=None)
+        GLib.idle_add(self._done, ok, msg)
+
+    def on_tool_check(self, _button):
+        miss, pkgs = missing_tools()
+        if miss:
+            self.tool_label.set_text(
+                "Missing: %s. Install: sudo apt install %s"
+                % (", ".join(miss), " ".join(pkgs)))
+        else:
+            self.tool_label.set_text("All required tools are installed.")
+
+    def on_verify_iso(self, _button):
+        path = self.iso_path_entry.get_text().strip()
+        if not os.path.isfile(path):
+            self.set_note("ISO file not found: %s" % path, "err")
+            return
+        expected = self.iso_sha_entry.get_text().strip().lower()
+        # try sidecar
+        if not expected:
+            for cand in (path + ".sha256", path + ".sha256sum"):
+                if os.path.isfile(cand):
+                    try:
+                        with open(cand) as f:
+                            expected = f.read().split()[0].lower()
+                            break
+                    except OSError:
+                        pass
+        self.set_note("Computing SHA-256 of the ISO\u2026", "info")
+        threading.Thread(target=self._verify_worker, args=(path, expected),
+                         daemon=True).start()
+
+    def _verify_worker(self, path, expected):
+        h = sha256_file(path)
+        if expected:
+            ok = (h.lower() == expected.lower())
+            msg = ("ISO checksum OK: %s" % h) if ok else (
+                "ISO checksum mismatch.\nExpected: %s\nGot:      %s"
+                % (expected, h))
+        else:
+            msg = "ISO SHA-256: %s" % h
+        GLib.idle_add(self._done_verify, ok if expected else True, msg)
+
+    def _done_verify(self, ok, text):
+        self.set_note(text, "ok" if ok else "err")
+        return False
+
+    def on_autostart_toggled(self, btn):
+        cfg = read_config()
+        cfg["autostart"] = bool(btn.get_active())
+        save_config(cfg)
+        set_autostart(cfg["autostart"])
+
+    def on_resize_disk(self, _button):
+        if self.busy:
+            return
+        try:
+            new_size = int(self.resize_entry.get_text().strip())
+        except ValueError:
+            self.set_note("Enter a valid disk size in GB.", "err")
+            return
+        if not os.path.isfile(DISK_DEFAULT):
+            self.set_note("No virtual disk found. Enable Windows Mode first.", "err")
+            return
+        cur = disk_size_gb(DISK_DEFAULT)
+        if cur is not None and new_size <= cur:
+            self.set_note("New size must be larger than current (%.0f GB)."
+                          % cur, "err")
+            return
+        self.busy = True
+        self.set_note("Growing the virtual disk\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._resize_worker, args=(new_size,),
+                         daemon=True).start()
+
+    def _resize_worker(self, new_size):
+        code, out = run(["qemu-img", "resize", DISK_DEFAULT, "%dG" % new_size],
+                        timeout=120)
+        if code != 0:
+            GLib.idle_add(self._done, False,
+                          "Could not resize disk (code %s). %s"
+                          % (code, out.strip().splitlines()[-1]
+                             if out.strip() else ""))
+            return
+        cfg = read_config()
+        cfg["disk"] = new_size
+        save_config(cfg)
+        GLib.idle_add(self._done, True,
+                      "Disk grown to %d GB. Extend the partition inside Windows."
+                      % new_size)
+
+    def on_create_snapshot(self, _button):
+        name = self.snap_name_entry.get_text().strip()
+        if not name:
+            self.set_note("Enter a snapshot name.", "err")
+            return
+        alive, _ = pid_alive()
+        if alive:
+            self.set_note("Stop Windows Mode before creating a snapshot.", "err")
+            return
+        if not os.path.isfile(DISK_DEFAULT):
+            self.set_note("No virtual disk found.", "err")
+            return
+        self.busy = True
+        self.set_note("Creating snapshot\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._snapshot_create_worker, args=(name,),
+                         daemon=True).start()
+
+    def _snapshot_create_worker(self, name):
+        code, out = run(["qemu-img", "snapshot", "-c", name, DISK_DEFAULT],
+                        timeout=120)
+        if code != 0:
+            GLib.idle_add(self._done, False,
+                          "Could not create snapshot (code %s). %s"
+                          % (code, out.strip().splitlines()[-1]
+                             if out.strip() else ""))
+            return
+        GLib.idle_add(self._done_snap, True, "Snapshot '%s' created." % name)
+
+    def _done_snap(self, ok, text):
+        self.busy = False
+        self.set_note(text, "ok" if ok else "err")
+        self.refresh()
+        self.refresh_snapshots()
+        return False
+
+    def on_restore_snapshot(self, _button):
+        row = self.snap_list.get_selected_row()
+        if row is None:
+            self.set_note("Select a snapshot first.", "err")
+            return
+        name = row.get_name()
+        alive, _ = pid_alive()
+        if alive:
+            self.set_note("Stop Windows Mode before restoring a snapshot.", "err")
+            return
+        dialog = Gtk.MessageDialog(
+            parent=self, flags=0, message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text="Restore snapshot '%s'?" % name)
+        dialog.format_secondary_text(
+            "This replaces the current disk state. This cannot be undone.")
+        resp = dialog.run()
+        dialog.destroy()
+        if resp != Gtk.ResponseType.OK:
+            return
+        self.busy = True
+        self.set_note("Restoring snapshot\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._snapshot_restore_worker, args=(name,),
+                         daemon=True).start()
+
+    def _snapshot_restore_worker(self, name):
+        code, out = run(["qemu-img", "snapshot", "-a", name, DISK_DEFAULT],
+                        timeout=120)
+        if code != 0:
+            GLib.idle_add(self._done, False,
+                          "Could not restore snapshot (code %s). %s"
+                          % (code, out.strip().splitlines()[-1]
+                             if out.strip() else ""))
+            return
+        GLib.idle_add(self._done, True, "Restored snapshot '%s'." % name)
+
+    def on_delete_snapshot(self, _button):
+        row = self.snap_list.get_selected_row()
+        if row is None:
+            self.set_note("Select a snapshot first.", "err")
+            return
+        name = row.get_name()
+        alive, _ = pid_alive()
+        if alive:
+            self.set_note("Stop Windows Mode before deleting a snapshot.", "err")
+            return
+        self.busy = True
+        self.set_note("Deleting snapshot\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._snapshot_delete_worker, args=(name,),
+                         daemon=True).start()
+
+    def _snapshot_delete_worker(self, name):
+        code, out = run(["qemu-img", "snapshot", "-d", name, DISK_DEFAULT],
+                        timeout=120)
+        if code != 0:
+            GLib.idle_add(self._done, False,
+                          "Could not delete snapshot (code %s). %s"
+                          % (code, out.strip().splitlines()[-1]
+                             if out.strip() else ""))
+            return
+        GLib.idle_add(self._done_snap, True, "Deleted snapshot '%s'." % name)
+
+    def refresh_snapshots(self):
+        # clear
+        for child in self.snap_list.get_children():
+            self.snap_list.remove(child)
+        if not os.path.isfile(DISK_DEFAULT):
+            return
+        names = list_snapshots(DISK_DEFAULT)
+        for name in names:
+            row = Gtk.ListBoxRow()
+            row.set_name(name)
+            lbl = Gtk.Label(label=name, xalign=0)
+            lbl.get_style_context().add_class("zwin-name")
+            row.add(lbl)
+            self.snap_list.add(row)
+        self.snap_list.show_all()
+
+    def on_cleanup(self, _button):
+        dialog = Gtk.MessageDialog(
+            parent=self, flags=0, message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text="Remove all Windows Mode files?")
+        dialog.format_secondary_text(
+            "This stops the VM and deletes the virtual disk, TPM state and "
+            "settings. This cannot be undone.")
+        resp = dialog.run()
+        dialog.destroy()
+        if resp != Gtk.ResponseType.OK:
+            return
+        self.busy = True
+        self.set_note("Cleaning up\u2026", "info")
+        self.refresh()
+        threading.Thread(target=self._cleanup_worker, daemon=True).start()
+
+    def _cleanup_worker(self):
+        ok, msg = cleanup_vm()
+        GLib.idle_add(self._done, ok, msg)
+
+    def on_onboarding(self, _button):
+        assistant = OnboardingAssistant(self)
+        assistant.run()
+
+    # ---- onboarding wizard (Gtk.Assistant) ----
+    # implemented below as separate class
+
+
+class OnboardingAssistant(Gtk.Assistant):
+    def __init__(self, parent):
+        super().__init__(title="Windows Mode first-run setup")
+        self.set_transient_for(parent)
+        self.set_modal(True)
+        self.set_default_size(640, 460)
+        self.parent_window = parent
+
+        # Page 1: intro
+        intro = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        intro.set_border_width(12)
+        lbl = Gtk.Label(xalign=0)
+        lbl.set_markup(
+            "<b>Welcome to Windows Mode.</b>\n\n"
+            "This wizard walks you through the three steps needed before Windows "
+            "11 Pro can start:\n"
+            "  1. Check that the required tools are installed.\n"
+            "  2. Download the Windows 11 Pro ISO from Microsoft and pick it.\n"
+            "  3. Create the virtual disk.\n\n"
+            "Microsoft does not provide a direct ISO download link, so step 2 is "
+            "manual.")
+        lbl.set_line_wrap(True)
+        intro.pack_start(lbl, True, True, 0)
+        self.append_page(intro)
+        self.set_page_title(intro, "Welcome")
+        self.set_page_type(intro, Gtk.AssistantPageType.INTRO)
+        self.set_page_complete(intro, True)
+
+        # Page 2: tool check
+        tool_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        tool_page.set_border_width(12)
+        self.tool_status_label = Gtk.Label(xalign=0)
+        self.tool_status_label.set_line_wrap(True)
+        tool_page.pack_start(self.tool_status_label, False, False, 0)
+        recheck = Gtk.Button(label="Re-check tools")
+        recheck.connect("clicked", self._recheck_tools)
+        tool_page.pack_start(recheck, False, False, 0)
+        install_lbl = Gtk.Label(xalign=0)
+        install_lbl.set_line_wrap(True)
+        tool_page.pack_start(install_lbl, False, False, 0)
+        self._install_lbl = install_lbl
+        self.append_page(tool_page)
+        self.set_page_title(tool_page, "Tool check")
+        self.set_page_type(tool_page, Gtk.AssistantPageType.CONTENT)
+        self._recheck_tools(None)
+        self.set_page_complete(tool_page, True)
+
+        # Page 3: ISO
+        iso_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        iso_page.set_border_width(12)
+        iso_lbl = Gtk.Label(
+            label="Download Windows 11 Pro from the official Microsoft page, "
+                  "then pick the ISO file.", xalign=0)
+        iso_lbl.set_line_wrap(True)
+        iso_page.pack_start(iso_lbl, False, False, 0)
+        dl_btn = Gtk.Button(label="Open Windows 11 download page")
+        dl_btn.connect("clicked", lambda _b: webbrowser.open(
+            "https://www.microsoft.com/software-download/windows11"))
+        iso_page.pack_start(dl_btn, False, False, 0)
+        iso_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.iso_entry = Gtk.Entry()
+        self.iso_entry.set_text(read_config().get("iso_path", ISO_DEFAULT))
+        iso_box.pack_start(self.iso_entry, True, True, 0)
+        br = Gtk.Button(label="Browse\u2026")
+        br.connect("clicked", self._browse_iso)
+        iso_box.pack_start(br, False, False, 0)
+        iso_page.pack_start(iso_box, False, False, 0)
+        self.iso_status = Gtk.Label(xalign=0)
+        self.iso_status.set_line_wrap(True)
+        iso_page.pack_start(self.iso_status, False, False, 0)
+        self.append_page(iso_page)
+        self.set_page_title(iso_page, "Windows 11 ISO")
+        self.set_page_type(iso_page, Gtk.AssistantPageType.CONTENT)
+        self.set_page_complete(iso_page, True)
+
+        # Page 4: disk
+        disk_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        disk_page.set_border_width(12)
+        disk_lbl = Gtk.Label(
+            label="Choose the size of the virtual disk. The disk is sparse; "
+                  "free space is checked before creation.", xalign=0)
+        disk_lbl.set_line_wrap(True)
+        disk_page.pack_start(disk_lbl, False, False, 0)
+        size_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.disk_entry = Gtk.Entry()
+        self.disk_entry.set_text(str(read_config().get("disk", DEFAULT_DISK)))
+        size_box.pack_start(self.disk_entry, True, True, 0)
+        size_box.pack_start(Gtk.Label(label="GB"), False, False, 0)
+        disk_page.pack_start(size_box, False, False, 0)
+        self.disk_status = Gtk.Label(xalign=0)
+        self.disk_status.set_line_wrap(True)
+        disk_page.pack_start(self.disk_status, False, False, 0)
+        self.append_page(disk_page)
+        self.set_page_title(disk_page, "Virtual disk")
+        self.set_page_type(disk_page, Gtk.AssistantPageType.CONTENT)
+        self.set_page_complete(disk_page, True)
+
+        # Page 5: finish
+        finish = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        finish.set_border_width(12)
+        self.finish_label = Gtk.Label(xalign=0)
+        self.finish_label.set_line_wrap(True)
+        finish.pack_start(self.finish_label, False, False, 0)
+        self.start_check = Gtk.CheckButton(label="Start Windows Mode now")
+        self.start_check.set_active(True)
+        finish.pack_start(self.start_check, False, False, 0)
+        self.append_page(finish)
+        self.set_page_title(finish, "Finish")
+        self.set_page_type(finish, Gtk.AssistantPageType.CONFIRM)
+        self.set_page_complete(finish, True)
+
+        self.connect("apply", self._on_apply)
+        self.connect("cancel", lambda _a: self.destroy())
+        self.connect("close", lambda _a: self.destroy())
+
+    def _recheck_tools(self, _btn):
+        miss, pkgs = missing_tools()
+        if miss:
+            self.tool_status_label.set_text(
+                "Missing: %s" % ", ".join(miss))
+            self._install_lbl.set_text(
+                "Install with: sudo apt install %s" % " ".join(pkgs))
+        else:
+            self.tool_status_label.set_text("All required tools are installed.")
+            self._install_lbl.set_text("")
+
+    def _browse_iso(self, _btn):
+        dialog = Gtk.FileChooserDialog(
+            title="Pick a Windows 11 Pro ISO",
+            parent=self, action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                           Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        if dialog.run() == Gtk.ResponseType.OK:
+            self.iso_entry.set_text(dialog.get_filename())
+        dialog.destroy()
+
+    def _on_apply(self, _assistant):
+        # Save config gathered
+        cfg = read_config()
+        cfg["iso_path"] = self.iso_entry.get_text().strip() or ISO_DEFAULT
+        try:
+            cfg["disk"] = int(self.disk_entry.get_text().strip())
+        except ValueError:
+            cfg["disk"] = DEFAULT_DISK
+        save_config(cfg)
+
+        if self.start_check.get_active():
+            # trigger enable on parent window
+            GLib.idle_add(self.parent_window.on_enable, None)
+        self.destroy()
+
+
+def main():
+    if "--status" in sys.argv[1:]:
+        alive, pid = pid_alive()
+        cfg = read_config()
+        print("running: %s" % ("yes (pid %d)" % pid if alive else "no"))
+        if alive:
+            print("paused: %s" % ("yes" if cfg.get("paused") else "no"))
+        print("enabled: %s" % ("yes" if cfg["enabled"] else "no"))
+        print("iso: %s" % (cfg["iso_path"] or ISO_DEFAULT))
+        return 0
+    if "--start" in sys.argv[1:]:
+        cfg = read_config()
+        if pid_alive()[0]:
+            print("already running")
+            return 0
+        ok, msg = enable_vm(cfg, progress=lambda t: print(t, flush=True))
+        print(("OK: " if ok else "ERROR: ") + msg)
+        return 0 if ok else 1
+    window = Window()
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

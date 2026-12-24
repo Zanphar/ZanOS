@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=ZanOS volume
+Exec=/usr/local/bin/zanos-volume
+OnlyShowIn=XFCE;
+NoDisplay=true

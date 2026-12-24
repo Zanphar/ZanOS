@@ -16,13 +16,13 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.1-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 23 Dec | Daily use and installs. | 6,310,821,888 bytes (5.88 GiB) |
+| `ZanOS-1.1-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 24 Dec | Daily use and installs. | 6,632,865,792 bytes (6.18 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.1-amd64-workstation-server.iso` | `e1ac83fb0e0772548a20b838e851ead39bba9c660346bc542066c07936aa8829` |
+| `ZanOS-1.1-amd64-workstation-server.iso` | `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00` |
 
 ### `ZanOS-1.1-amd64-workstation-server.iso` — the product
 
@@ -39,6 +39,15 @@ It has everything in it:
   computer name is `zanos`. Its welcome
   picture and its slides show the ZanOS logo and the ZanOS desktop, not Debian
   art;
+- **Repair and Reinstall** in the same **ZanOS Installer** window: **Repair
+  ZanOS** puts the system files, programs and boot files from the live image
+  back on an installed disk and keeps your files, accounts and settings;
+  **Reinstall ZanOS** installs the system files again and resets the system
+  settings to the defaults in the image while keeping your home folders,
+  accounts, network connections and server data. Both list each installed
+  ZanOS, save the old `/etc` and `/boot` in
+  `/var/backups/zanos-repair-<date>` or `/var/backups/zanos-reinstall-<date>`,
+  and write a line to `/var/log/zanos-installer.log`;
 - the corrected file permissions, the working **Server** app and **Fail2Ban**;
 - the **Darling** layer, the Darwin code, so macOS command line programs run
   (`sw_vers` prints macOS 11.7.4). The two Mac apps with a window that were tried
@@ -69,6 +78,10 @@ It has everything in it:
   system, and it writes a line to `/var/log/zanos-release-upgrade.log`. Same
   version restores the system files; an installed system newer than the image
   is not changed;
+- the sound volume starts at 50% (not at the maximum) and the level you set
+  is saved for the whole system and put back at the next sign-in: all
+  accounts share the level in `/var/lib/zanos/volume`, written by the
+  background helper `zanos-volume`;
 - the ZanOS boot screen in the start image, fitted to the screen;
 - **ZanOS inside Windows (Zubi)**: install ZanOS in one file on the Windows
   NTFS disk, without changing a partition. See the Zubi section below.
@@ -290,6 +303,11 @@ Notes:
   Wine settings window, and `winetricks` is installed for extra components.
   Many programs work; programs that need kernel drivers or anti-cheat software
   usually do not.
+- **Windows Mode**: runs a full Windows 11 Pro system in a QEMU virtual machine
+  with UEFI and a TPM 2.0 device. Open **Windows Mode** in the App Drawer or the
+  menu to turn it on or off. Microsoft does not provide a direct Windows 11 Pro
+  ISO download link, so the ISO must be downloaded by hand from the official
+  Microsoft download page and picked in the app before Windows Mode can start.
 - **Compilers**: tools to build programs for Linux, Windows and macOS. For example,
   `gcc hello.c -o hello` builds a Linux program, `x86_64-w64-mingw32-gcc hello.c
   -o hello.exe` builds a 64-bit Windows program (`i686-w64-mingw32-gcc` builds a

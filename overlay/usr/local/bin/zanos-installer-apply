@@ -1,0 +1,454 @@
+#!/bin/bash
+# Root helper for Repair and Reinstall in ZanOS Installer.
+#
+# Start the ZanOS image (USB stick or DVD). This helper finds every installed
+# ZanOS on the disks, then copies the system files from the live image
+# (filesystem.squashfs) to the installed disk.
+#
+#   zanos-installer-apply --list
+#   zanos-installer-apply --repair /dev/sdXN
+#   zanos-installer-apply --reinstall /dev/sdXN
+#
+# Repair puts the system files, programs and boot files from this image back
+# and keeps everything in /etc. Reinstall puts the system files in place again
+# and resets the system settings to the defaults in this image. Both keep the
+# home folders, the accounts and passwords, the disk layout, the network
+# connections, the SSH host keys and the server data.
+#
+# The window calls this through pkexec. On the live system the account zanos
+# can start it without a password (49-zanos-live.rules).
+set -u
+
+CMDLINE=/proc/cmdline
+WORK=""
+MNT=""
+NEW=""
+MODE=""
+device=""
+
+usage() {
+  cat <<'EOF'
+ZanOS Installer - repair or reinstall an installed ZanOS from this live image
+
+  zanos-installer-apply --list
+      Find installed ZanOS systems and print one line for each:
+      device, version, name, size, state (older, same or newer)
+
+  zanos-installer-apply --repair DEVICE
+      Repair the installed ZanOS on DEVICE. The system files, programs and
+      boot files come from this live image. Home folders, accounts,
+      passwords, settings, network settings and server data stay.
+
+  zanos-installer-apply --reinstall DEVICE
+      Install the system files from this live image on DEVICE again. Home
+      folders, accounts, passwords, network connections and server data
+      stay. The system settings go back to the defaults in this image.
+
+  zanos-installer-apply --help
+      Show this text.
+
+This command runs on the live system only. It changes the target disk.
+EOF
+}
+
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+field() {
+  # field FILE KEY: read KEY="value" from an os-release file.
+  sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1 | sed 's/^"//; s/"$//'
+}
+
+compare_ver() {
+  # compare_ver INSTALLED LIVE: print older, same or newer.
+  if dpkg --compare-versions "$1" lt "$2" 2>/dev/null; then
+    echo older
+  elif dpkg --compare-versions "$1" gt "$2" 2>/dev/null; then
+    echo newer
+  else
+    echo same
+  fi
+}
+
+action=""
+case "${1:-}" in
+  --list)
+    [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+    action=list
+    ;;
+  --repair)
+    [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+    action=repair
+    device="$2"
+    ;;
+  --reinstall)
+    [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+    action=reinstall
+    device="$2"
+    ;;
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "run as root: pkexec $0 --list|--repair|--reinstall DEVICE" >&2
+  exit 1
+fi
+
+# Repair and Reinstall work on a disk that is not running. That is the live
+# image.
+if ! grep -qw 'boot=live' "$CMDLINE" 2>/dev/null; then
+  echo "This is not the live system. Start the ZanOS image (USB stick or DVD), then open ZanOS Installer."
+  exit 3
+fi
+
+LIVE_VER="$(field /etc/os-release VERSION_ID)"
+[ -n "$LIVE_VER" ] || LIVE_VER="0"
+LIVE_PRETTY="$(field /etc/os-release PRETTY_NAME)"
+[ -n "$LIVE_PRETTY" ] || LIVE_PRETTY="ZanOS $LIVE_VER"
+
+cleanup() {
+  if [ -n "$MNT" ]; then
+    umount "$MNT/dev" 2>/dev/null || true
+    umount "$MNT/proc" 2>/dev/null || true
+    umount "$MNT/sys" 2>/dev/null || true
+    umount "$MNT/boot" 2>/dev/null || true
+    umount "$MNT" 2>/dev/null || true
+  fi
+  [ -n "$NEW" ] && umount "$NEW" 2>/dev/null || true
+  [ -n "$WORK" ] && rm -rf "$WORK" 2>/dev/null || true
+}
+
+find_live_squash() {
+  local p
+  for p in \
+    /run/live/medium/live/filesystem.squashfs \
+    /lib/live/mount/medium/live/filesystem.squashfs \
+    /usr/lib/live/mount/medium/live/filesystem.squashfs \
+    /run/live/medium/filesystem.squashfs \
+    /lib/live/mount/medium/filesystem.squashfs; do
+    if [ -f "$p" ]; then
+      printf '%s\n' "$p"
+      return 0
+    fi
+  done
+  find /run/live /lib/live/mount /usr/lib/live/mount \
+    -maxdepth 4 -type f -name filesystem.squashfs 2>/dev/null | head -n 1
+}
+
+list_systems() {
+  local tmp mntdir dev fstype dtype size mp iver ipretty state
+  tmp="$(mktemp -d /tmp/zanos-installer-list.XXXXXX)" || die "Could not make a temporary folder."
+  mntdir="$tmp/mnt"
+  mkdir -p "$mntdir" || { rm -rf "$tmp"; die "Could not make a temporary folder."; }
+
+  # List only partitions that can hold a Linux system. Some disk names can
+  # hold a space, so use lsblk JSON and a TSV line for each candidate.
+  python3 - <<'PY' 2>/dev/null | while IFS=$'\t' read -r dev fstype dtype size; do
+import json
+import subprocess
+
+try:
+    data = json.loads(subprocess.check_output(
+        ["lsblk", "-J", "-o", "PATH,FSTYPE,TYPE,SIZE"], text=True))
+except Exception:
+    raise SystemExit(0)
+
+
+def walk(items):
+    for item in items:
+        yield item
+        for child in item.get("children") or []:
+            yield from walk([child])
+
+
+for item in walk(data.get("blockdevices") or []):
+    path = item.get("path") or ""
+    if not path:
+        continue
+    if item.get("type") not in ("part", "disk"):
+        continue
+    if item.get("fstype") not in ("ext2", "ext3", "ext4", "btrfs", "xfs"):
+        continue
+    print("\t".join([path, item.get("fstype") or "",
+                     item.get("type") or "", str(item.get("size") or "")]))
+PY
+    [ -b "$dev" ] || continue
+
+    # If the desktop already mounted it, read that mount point instead.
+    mp="$(findmnt -n -o TARGET --source "$dev" 2>/dev/null | head -n 1)"
+    if [ -n "$mp" ]; then
+      if [ -f "$mp/etc/os-release" ] &&
+         grep -q '^ID=zanos$' "$mp/etc/os-release" 2>/dev/null &&
+         [ -f "$mp/usr/local/bin/zanos-upgrade" ]; then
+        iver="$(field "$mp/etc/os-release" VERSION_ID)"
+        [ -n "$iver" ] || iver="0"
+        ipretty="$(field "$mp/etc/os-release" PRETTY_NAME)"
+        [ -n "$ipretty" ] || ipretty="ZanOS $iver"
+        state="$(compare_ver "$iver" "$LIVE_VER")"
+        printf '%s\t%s\t%s\t%s\t%s\n' "$dev" "$iver" "$ipretty" "$size" "$state"
+      fi
+      continue
+    fi
+
+    if mount -o ro "$dev" "$mntdir" 2>/dev/null; then
+      if [ -f "$mntdir/etc/os-release" ] &&
+         grep -q '^ID=zanos$' "$mntdir/etc/os-release" 2>/dev/null &&
+         [ -f "$mntdir/usr/local/bin/zanos-upgrade" ]; then
+        iver="$(field "$mntdir/etc/os-release" VERSION_ID)"
+        [ -n "$iver" ] || iver="0"
+        ipretty="$(field "$mntdir/etc/os-release" PRETTY_NAME)"
+        [ -n "$ipretty" ] || ipretty="ZanOS $iver"
+        state="$(compare_ver "$iver" "$LIVE_VER")"
+        printf '%s\t%s\t%s\t%s\t%s\n' "$dev" "$iver" "$ipretty" "$size" "$state"
+      fi
+      umount "$mntdir" 2>/dev/null || true
+    fi
+  done
+  rm -rf "$tmp" 2>/dev/null || true
+}
+
+install_system() {
+  local squash old_ver old_pretty backup stamp free_kb k boot_failed=0
+  local bspec bdev rsync_opts=()
+  case "$device" in
+    /dev/*) ;;
+    *) die "Bad device name: $device" ;;
+  esac
+  [ -b "$device" ] || die "No such disk partition: $device"
+
+  if findmnt -n -o TARGET --source "$device" >/dev/null 2>&1; then
+    local mp
+    mp="$(findmnt -n -o TARGET --source "$device" 2>/dev/null | head -n 1)"
+    case "$mp" in
+      /media/*|/run/media/*|/mnt/*)
+        umount "$mp" 2>/dev/null ||
+          die "$mp is in use. Close the files on it and try again."
+        ;;
+      *)
+        die "$device is in use at $mp. Close the programs that use it and try again."
+        ;;
+    esac
+  fi
+
+  for k in rsync chroot mount umount lsblk python3; do
+    command -v "$k" >/dev/null 2>&1 || die "$k is missing from the live system."
+  done
+
+  squash="$(find_live_squash)"
+  [ -n "$squash" ] && [ -f "$squash" ] ||
+    die "Could not find the live image file (filesystem.squashfs)."
+
+  WORK="$(mktemp -d /tmp/zanos-installer.XXXXXX)" ||
+    die "Could not make a temporary folder."
+  MNT="$WORK/mnt"
+  NEW="$WORK/new"
+  mkdir -p "$MNT" "$NEW" || die "Could not make the working folders."
+  trap cleanup EXIT INT TERM
+
+  echo "Reading the live image..."
+  mount -t squashfs -o loop,ro "$squash" "$NEW" 2>/dev/null ||
+    mount -t squashfs -o ro "$squash" "$NEW" ||
+    die "Could not read the live image file."
+
+  for k in /usr/sbin/grub-mkconfig /usr/sbin/update-initramfs.orig.initramfs-tools; do
+    [ -x "$NEW$k" ] ||
+      die "This live image has no $k. It cannot update the boot files."
+  done
+
+  echo "Mounting $device..."
+  mount "$device" "$MNT" || die "Could not mount $device. Close programs that use it and try again."
+
+  if [ ! -f "$MNT/etc/os-release" ] ||
+     ! grep -q '^ID=zanos$' "$MNT/etc/os-release" 2>/dev/null ||
+     [ ! -f "$MNT/usr/local/bin/zanos-upgrade" ]; then
+    die "$device does not hold an installed ZanOS system."
+  fi
+
+  old_ver="$(field "$MNT/etc/os-release" VERSION_ID)"
+  [ -n "$old_ver" ] || old_ver="0"
+  old_pretty="$(field "$MNT/etc/os-release" PRETTY_NAME)"
+  [ -n "$old_pretty" ] || old_pretty="ZanOS $old_ver"
+
+  if [ "$MODE" = repair ] &&
+     dpkg --compare-versions "$old_ver" gt "$LIVE_VER" 2>/dev/null; then
+    die "The installed system is ZanOS $old_ver. This image is ZanOS $LIVE_VER. Use a newer ZanOS image to repair it."
+  fi
+
+  if [ "$MODE" = repair ]; then
+    echo "Repairing $old_pretty on $device. The system files come from $LIVE_PRETTY. Your files and settings stay."
+  else
+    echo "Reinstalling $old_pretty on $device from $LIVE_PRETTY. Your home folders and accounts stay."
+  fi
+
+  # A separate /boot partition, if the installed system has one.
+  if [ -f "$MNT/etc/fstab" ]; then
+    bspec="$(awk '$2 == "/boot" && $3 != "swap" {print $1; exit}' "$MNT/etc/fstab" 2>/dev/null)"
+    case "$bspec" in
+      UUID=*) bdev="/dev/disk/by-uuid/${bspec#UUID=}" ;;
+      PARTUUID=*) bdev="/dev/disk/by-partuuid/${bspec#PARTUUID=}" ;;
+      LABEL=*) bdev="/dev/disk/by-label/${bspec#LABEL=}" ;;
+      *) bdev="$bspec" ;;
+    esac
+    if [ -n "$bspec" ] && [ -b "$bdev" ]; then
+      if mount "$bdev" "$MNT/boot" 2>/dev/null; then
+        echo "Using the separate /boot partition."
+      else
+        echo "WARNING: could not mount the separate /boot partition $bspec."
+      fi
+    elif [ -n "$bspec" ]; then
+      echo "WARNING: the /boot partition $bspec was not found."
+    fi
+  fi
+
+  free_kb="$(df -Pk "$MNT" | awk 'NR == 2 {print $4}')"
+  case "$free_kb" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$free_kb" -lt 1048576 ]; then
+        die "Not enough free space on $device. Repair and Reinstall need at least 1 GB free."
+      fi
+      ;;
+  esac
+
+  # Keep a copy of the old settings and start files on the installed system.
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  backup="$MNT/var/backups/zanos-$MODE-$stamp"
+  mkdir -p "$backup" || die "Could not make the backup folder on $device."
+  chmod 700 "$backup" 2>/dev/null || true
+  echo "Saving the old settings in /var/backups/zanos-$MODE-$stamp..."
+  cp -a "$MNT/etc" "$backup/etc" 2>/dev/null ||
+    echo "WARNING: could not copy /etc to the backup folder."
+  cp -a "$MNT/boot" "$backup/boot" 2>/dev/null ||
+    echo "WARNING: could not copy /boot to the backup folder."
+
+  rsync_opts=(-aHAX --delete --numeric-ids)
+  # The files that stay on the installed system in both modes: the user's
+  # data, the accounts, the disk layout, the network setup and the server
+  # data.
+  for k in \
+    /proc /sys /dev /run /tmp /mnt /media /run/media /lost+found \
+    /boot /usr/lib/modules /lib/modules \
+    /home /root \
+    /etc/passwd /etc/shadow /etc/group /etc/gshadow \
+    /etc/passwd- /etc/shadow- /etc/group- /etc/gshadow- \
+    /etc/sudoers /etc/sudoers.d /etc/subuid /etc/subgid \
+    /etc/hostname /etc/hosts /etc/fstab /etc/crypttab /etc/machine-id \
+    /etc/resolv.conf \
+    /etc/ssh/ssh_host_* /etc/NetworkManager/system-connections \
+    /etc/network/interfaces /etc/network/interfaces.d /etc/wpa_supplicant \
+    /etc/zanos /etc/ssl/private /etc/letsencrypt \
+    /var/log /var/cache /var/tmp /var/lib/AccountsService /var/lib/mysql \
+    /var/www /srv /var/spool /var/mail /var/backups/zanos-* \
+    /swapfile /swap.img; do
+    rsync_opts+=("--exclude=$k")
+  done
+  # Repair keeps the user's settings too. Reinstall resets them to the
+  # defaults in the image.
+  if [ "$MODE" = repair ]; then
+    for k in \
+      /etc/default/grub /etc/default/grub.d /etc/default/keyboard \
+      /etc/default/locale /etc/locale.gen /etc/localtime /etc/timezone \
+      /etc/X11/xorg.conf.d /etc/systemd/system; do
+      rsync_opts+=("--exclude=$k")
+    done
+  fi
+
+  echo "Copying the system files... This takes a few minutes."
+  if ! rsync "${rsync_opts[@]}" "$NEW"/ "$MNT"/; then
+    die "Copying the system files failed. Do not turn off the computer. Start the image again and try again."
+  fi
+
+  # Repair keeps the service switches that the user set on the installed
+  # system, and adds the systemd settings from the new image.
+  if [ "$MODE" = repair ] && [ -d "$NEW/etc/systemd/system" ]; then
+    mkdir -p "$MNT/etc/systemd/system" || die "Could not make /etc/systemd/system."
+    rsync -aHAX --numeric-ids "$NEW/etc/systemd/system/" \
+      "$MNT/etc/systemd/system/" ||
+      die "Could not copy the systemd settings."
+  fi
+
+  # Keep the old kernel and its modules as a fallback. Add the new ones.
+  echo "Adding the kernel and its modules..."
+  rsync -aHAX --numeric-ids --exclude=/grub --exclude=/efi \
+    --exclude=/initrd.img --exclude='/initrd.img*' \
+    "$NEW/boot/" "$MNT/boot/" ||
+    die "Could not copy the kernel files."
+  mkdir -p "$MNT/usr/lib/modules" || die "Could not make /usr/lib/modules."
+  rsync -aHAX --numeric-ids "$NEW/usr/lib/modules/" "$MNT/usr/lib/modules/" ||
+    die "Could not copy the kernel modules."
+
+  echo "Updating the start image and the boot menu..."
+  mount --bind /dev "$MNT/dev" || die "Could not prepare /dev for the boot update."
+  mount -t proc proc "$MNT/proc" || die "Could not prepare /proc for the boot update."
+  mount -t sysfs sysfs "$MNT/sys" || die "Could not prepare /sys for the boot update."
+
+  for k in "$NEW"/boot/vmlinuz-*; do
+    [ -e "$k" ] || continue
+    k="${k##*/vmlinuz-}"
+    echo "Making the start image for kernel $k..."
+    # On the live system, update-initramfs is a wrapper that stops when
+    # /proc/cmdline says boot=live. Call the real initramfs-tools command
+    # inside the installed system instead.
+    if ! chroot "$MNT" env PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
+         DEBIAN_FRONTEND=noninteractive \
+         /usr/sbin/update-initramfs.orig.initramfs-tools -u -k "$k"; then
+      echo "ERROR: update-initramfs failed for kernel $k."
+      boot_failed=1
+    fi
+  done
+
+  if [ -x "$MNT/usr/sbin/update-grub" ]; then
+    chroot "$MNT" env PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
+      update-grub || boot_failed=1
+  else
+    mkdir -p "$MNT/boot/grub"
+    chroot "$MNT" env PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
+      grub-mkconfig -o /boot/grub/grub.cfg || boot_failed=1
+  fi
+
+  if [ "$boot_failed" -ne 0 ]; then
+    echo "ERROR: the boot files could not be updated. The old boot menu is put back."
+    [ -f "$backup/boot/grub/grub.cfg" ] &&
+      cp -f "$backup/boot/grub/grub.cfg" "$MNT/boot/grub/grub.cfg" 2>/dev/null || true
+  fi
+
+  mkdir -p "$MNT/var/log" 2>/dev/null || true
+  printf '%s ZanOS %s from live image %s: %s (backup: /var/backups/zanos-%s-%s)\n' \
+    "$(date '+%Y-%m-%d %H:%M:%S')" "$MODE" "$LIVE_VER" "$old_pretty" \
+    "$MODE" "$stamp" \
+    >> "$MNT/var/log/zanos-installer.log" 2>/dev/null || true
+
+  if [ "$boot_failed" -ne 0 ]; then
+    echo "The system files were put in place, but the boot files could not be updated. Read the messages above."
+    echo "The old settings are saved in /var/backups/zanos-$MODE-$stamp."
+    exit 7
+  fi
+
+  if [ "$MODE" = repair ]; then
+    echo "Repair finished: $old_pretty on $device."
+  else
+    echo "Reinstall finished: $LIVE_PRETTY on $device."
+  fi
+  echo "Restart the computer and remove the stick."
+  echo "The old settings are saved on the installed disk in /var/backups/zanos-$MODE-$stamp."
+  exit 0
+}
+
+case "$action" in
+  list)
+    list_systems
+    ;;
+  repair|reinstall)
+    MODE="$action"
+    install_system
+    ;;
+esac
