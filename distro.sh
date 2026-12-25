@@ -71,12 +71,12 @@ echo "Run: bash tools/get-os-sources.sh \"$HERE/os-sources\""
 bash "$HERE/tools/get-os-sources.sh" "$HERE/os-sources"
 
 step "4. Copy the source tree"
-echo "Leave out: .freebuff, dist, work, $NAME.tar.gz, $NAME.tar.gz.sha256, $NAME.zip, shot-*.png"
+echo "Leave out: .freebuff, dist, work, $NAME.tar.gz, $NAME.tar.gz.sha256, $NAME.zip, shot-*.png, *.iso, *.iso.sha256"
 shopt -s dotglob nullglob
 for item in "$HERE"/*; do
   name="$(basename "$item")"
   case "$name" in
-    .freebuff|dist|work|"$NAME.tar.gz"|"$NAME.tar.gz.sha256"|"$NAME.zip"|shot-*.png)
+    .freebuff|dist|work|"$NAME.tar.gz"|"$NAME.tar.gz.sha256"|"$NAME.zip"|shot-*.png|*.iso|*.iso.sha256)
       echo "  skip:   $name"
       continue
       ;;

@@ -396,9 +396,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.1-amd64-workstation-server.iso`, 6,632,865,792 bytes (6.18 GiB), built 24 Dec 2026, SHA-256 `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,355,400,192 bytes (6.85 GiB), built 24 Dec 2026, SHA-256 `d7dd91504b3b6b1e4c1bb00d219be23205bc7761713b9e6acc3d4048b6e56e78`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,921,036 bytes (2853 KB), SHA-256 `5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17`.
-  - Source archive: `ZanOS-1.1-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.1-source.tar.gz.sha256`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
