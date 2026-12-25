@@ -28,9 +28,17 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt without the ISO
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `distro.sh` so the archive holds only source code and no built ISO file. `distro.sh` now skips `*.iso` and `*.iso.sha256` files, so the ISO and its hash file no longer go into the archive. New source archive: `ZanOS-1.2-source.tar.gz`, 10,385,679,239 bytes, SHA-256 `14fd0a48c8f939313c424ee5ead844e561dd888e85769bfe0bd491a797683fb6`. Updated `site/downloads/ZanOS-1.2-source.tar.gz.sha256` and `site/download.html`. `tools/check-site-hashes.sh` reports OK.
+
+### Version 1.2 splash and installer pictures
+
+- Regenerated `assets/boot-splash.png` and `assets/installer-welcome.png` with `assets/make-splash.py` and `assets/make-installer.py`, so both pictures show `ZanOS 1.2 (Northern Lights)`. The earlier pictures did not match the current script output because the DejaVu fonts were missing on the Windows side. Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` on Ubuntu/WSL with `./build.sh pack`; new ISO SHA-256 `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248`, 7,355,400,192 bytes (6.85 GiB), built 25 Dec 2026. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/*.sha256`, `site/downloads/*.sha256`, `zubi/iso.sha256` and `site/download.html`; rebuilt `site/downloads/ZanOS-Zubi.zip` (SHA-256 `9eceb178a3b532a4bcdad68495a6465e62654d9aa131a5bf886b3f3715fdca89`) and `site/downloads/ZanOS-1.2-source.tar.gz` (its SHA-256 is in its `.sha256` file). `tools/check-site-hashes.sh` reports OK.
+
 ### Version 1.2 bump
 
-- Bumped the ZanOS version from 1.1 to 1.2 across the image, Zubi, docs, site and build scripts. Updated `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/zanos/welcome.html`, `overlay/usr/share/plymouth/themes/zanos/zanos.plymouth`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/applications/zanos-install.desktop`, `overlay/usr/local/sbin/zanos-zubi-update-grub`, `zubi/src/zanos-zubi.cpp`, `zubi/README.txt`, `zubi/_finish_rootdisk.sh`, `zubi/_make_installed_rootdisk.sh`, `assets/make-splash.py` and `assets/make-installer.py`. Updated `build.sh`, `README.md`, `LICENSE.md`, `packages.list`, `os-sources/README.txt`, `site/index.html`, `site/docs.html`, `site/download.html`, `AGENTS.md`, `distro.sh`, `distro.bat`, `boot-qemu.sh`, and the tools under `tools/`. Renamed the build outputs to `ZanOS-1.2-amd64-workstation-server.iso` and `ZanOS-1.2-source.tar.gz`. Artifact rebuild and hash updates are still pending.
+- Bumped the ZanOS version from 1.1 to 1.2 across the image, Zubi, docs, site and build scripts. Updated `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/zanos/welcome.html`, `overlay/usr/share/plymouth/themes/zanos/zanos.plymouth`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/applications/zanos-install.desktop`, `overlay/usr/local/sbin/zanos-zubi-update-grub`, `zubi/src/zanos-zubi.cpp`, `zubi/README.txt`, `zubi/_finish_rootdisk.sh`, `zubi/_make_installed_rootdisk.sh`, `assets/make-splash.py` and `assets/make-installer.py`. Updated `build.sh`, `README.md`, `LICENSE.md`, `packages.list`, `os-sources/README.txt`, `site/index.html`, `site/docs.html`, `site/download.html`, `AGENTS.md`, `distro.sh`, `distro.bat`, `boot-qemu.sh`, and the tools under `tools/`. Renamed the build outputs to `ZanOS-1.2-amd64-workstation-server.iso` and `ZanOS-1.2-source.tar.gz`. The artifact rebuild and hash updates are recorded in the splash picture entry above and in the automatic artifact block.
 
 
 ### Sound volume: start at 50% and remember one level for the whole system
@@ -396,8 +404,8 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,355,400,192 bytes (6.85 GiB), built 24 Dec 2026, SHA-256 `d7dd91504b3b6b1e4c1bb00d219be23205bc7761713b9e6acc3d4048b6e56e78`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,036 bytes (2853 KB), SHA-256 `5edc847527d2dbf3a2bff2dd80de30e902a0f00b1f49a99adf928ad417a9ce17`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,355,400,192 bytes (6.85 GiB), built 25 Dec 2026, SHA-256 `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,035 bytes (2853 KB), SHA-256 `9eceb178a3b532a4bcdad68495a6465e62654d9aa131a5bf886b3f3715fdca89`.
   - Source archive: `ZanOS-1.2-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
