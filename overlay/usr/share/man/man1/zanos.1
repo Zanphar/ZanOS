@@ -86,7 +86,13 @@ the system settings to the defaults in the image; your home folders,
 accounts, passwords, network connections and server data stay. Both save the
 old \fB/etc\fR and \fB/boot\fR in
 \fB/var/backups/zanos\-repair\-\fIdate\fR or
-\fB/var/backups/zanos\-reinstall\-\fIdate\fR on the installed disk.
+\fB/var/backups/zanos\-reinstall\-\fIdate\fR on the installed disk. The folder
+holds \fBetc/\fR and \fBboot/\fR; home folders and accounts are not in it,
+because repair and reinstall keep them. To restore, sign in as root, find the
+folder with \fBls -d /var/backups/zanos-repair-* /var/backups/zanos-reinstall-*\fR,
+make a new backup of the current files, then copy \fBetc/\fR back to
+\fB/etc/\fR and \fBboot/\fR back to \fB/boot/\fR and run \fBupdate-grub\fR.
+Restore only the files you need.
 .TP
 .B ZanOS inside Windows (Zubi)
 On Windows, unpack the ZanOS Zubi folder and run \fBInstall-ZanOS.cmd\fR.

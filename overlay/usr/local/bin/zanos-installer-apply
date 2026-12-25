@@ -121,10 +121,19 @@ cleanup() {
     umount "$MNT/proc" 2>/dev/null || true
     umount "$MNT/sys" 2>/dev/null || true
     umount "$MNT/boot" 2>/dev/null || true
-    umount "$MNT" 2>/dev/null || true
+    umount "$MNT" 2>/dev/null || umount -l "$MNT" 2>/dev/null || true
   fi
   [ -n "$NEW" ] && umount "$NEW" 2>/dev/null || true
-  [ -n "$WORK" ] && rm -rf "$WORK" 2>/dev/null || true
+  # Do not delete the work folder while anything under it is still mounted.
+  # /proc/mounts is the kernel's own list, so this does not need mountpoint.
+  if [ -n "$WORK" ]; then
+    if grep -Fq " $WORK " /proc/mounts 2>/dev/null ||
+       grep -Fq " $WORK/" /proc/mounts 2>/dev/null; then
+      echo "WARNING: $WORK is still mounted; not deleting $WORK" >&2
+    else
+      rm -rf "$WORK" 2>/dev/null || true
+    fi
+  fi
 }
 
 find_live_squash() {

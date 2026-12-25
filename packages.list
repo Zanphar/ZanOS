@@ -116,3 +116,25 @@ qemu-utils
 ovmf
 swtpm
 swtpm-tools
+
+# Audio editors
+audacity
+ardour
+lmms
+mhwaveedit
+
+# Video editors
+kdenlive
+openshot-qt
+shotcut
+flowblade
+pitivi
+
+# Coding tools and IDEs
+geany
+codeblocks
+codelite
+qtcreator
+kdevelop
+emacs
+neovim

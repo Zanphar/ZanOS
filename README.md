@@ -202,6 +202,28 @@ Notes:
 
 ---
 
+## Restore from a repair or reinstall backup
+
+Repair ZanOS and Reinstall ZanOS save the old `/etc` and `/boot` on the installed
+disk in `/var/backups/zanos-repair-<date>/` or
+`/var/backups/zanos-reinstall-<date>/`. Each backup folder has an `etc/` folder
+and a `boot/` folder. Home folders and accounts are not in the backup, because
+repair and reinstall keep them.
+
+To restore settings or boot files from a backup:
+
+1. Sign in as root, or use `sudo`.
+2. Find the backup folder: `ls -d /var/backups/zanos-repair-* /var/backups/zanos-reinstall-*`.
+3. Make a new backup of the current files first.
+4. To restore settings, copy the backup files back:
+   `cp -a /var/backups/zanos-repair-<date>/etc/. /etc/`.
+5. To restore boot files, copy them back:
+   `cp -a /var/backups/zanos-repair-<date>/boot/. /boot/`, then run `update-grub`.
+6. Restart the computer.
+
+Restore only the files you need. Do not restore a backup made by a different
+ZanOS version without checking the files first.
+
 ## What is on the stick
 
 - **Desktop**: Xfce with the ZanOS wallpaper, a top panel, a dock (Plank) and a small

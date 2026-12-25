@@ -128,6 +128,8 @@
           <p><b>Repair ZanOS</b> puts the system files, programs and boot files from this image back on the installed disk and updates the boot menu. Your home folders, accounts, passwords, settings, network settings, server data and logs stay. It works when the installed system has this version or an older one; for a newer installed system, use a newer ZanOS image.</p>
           <p><b>Reinstall ZanOS</b> installs the system files and programs from this image again and resets the system settings to the defaults in this image. Your home folders, accounts, passwords, network connections, SSH host keys and server data stay.</p>
           <p>Both save the old <b>/etc</b> and <b>/boot</b> in <b>/var/backups/zanos-repair-&lt;date&gt;</b> or <b>/var/backups/zanos-reinstall-&lt;date&gt;</b> on the installed disk, need at least 1 GB free, and write a line to <b>/var/log/zanos-installer.log</b>. They run on the live image only. Restart the computer and remove the stick when the window says the work is finished.</p>
+          <h3>Restore from a backup</h3>
+          <p>The backup folder holds <b>etc/</b> and <b>boot/</b>. Home folders and accounts are not in it, because repair and reinstall keep them. To restore settings, sign in as root and run <code>cp -a /var/backups/zanos-repair-&lt;date&gt;/etc/. /etc/</code>. To restore boot files, run <code>cp -a /var/backups/zanos-repair-&lt;date&gt;/boot/. /boot/</code> and then <code>update-grub</code>. Make a new backup of the current files first, and restore only the files you need.</p>
         </section>
 
         <section id="zubi">
