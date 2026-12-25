@@ -1,6 +1,6 @@
 #!/bin/bash
 # Package the complete ZanOS source for the web site.
-# Output: site/downloads/ZanOS-1.1-source.tar.gz and its .sha256 file.
+# Output: site/downloads/ZanOS-1.2-source.tar.gz and its .sha256 file.
 # Run from the project folder: ./distro.sh
 # It includes the ZanOS project and os-sources/: the source code of the
 # software in the image (Debian source packages and the extra layers).
@@ -10,7 +10,7 @@ set -euo pipefail
 step() { echo; echo "== $* =="; }
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="ZanOS-1.1-source"
+NAME="ZanOS-1.2-source"
 OUT_DIR="$HERE/site/downloads"
 OUT="$OUT_DIR/$NAME.tar.gz"
 SUMFILE="$OUT.sha256"

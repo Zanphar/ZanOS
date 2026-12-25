@@ -15,7 +15,7 @@ Install-ZanOS.exe from there. You do not need to unpack the ZIP.
 What you need
 -------------
 - Windows 10 or 11 on a 64-bit PC, with BIOS or UEFI start.
-- The ZanOS 1.1 Workstation & Server Edition ISO file (5.7 GiB).
+- The ZanOS 1.2 Workstation & Server Edition ISO file (5.7 GiB).
 - 20 GB or more free space on the Windows drive (C:). The default ZanOS disk
   is 24 GB. You can pick 20 GB or more. The installer needs the disk size plus
   1 GB free while it copies.
@@ -61,10 +61,10 @@ Install
 
 Start ZanOS again
 -----------------
-- BIOS: the Windows boot menu shows "ZanOS 1.1". Pick it with the arrow keys.
+- BIOS: the Windows boot menu shows "ZanOS 1.2". Pick it with the arrow keys.
   After the first start, Windows is the default again.
 - UEFI: open the boot menu of the computer (often F12, F11 or Esc at power
-  on) and pick "ZanOS 1.1". Windows Boot Manager stays the normal start. To
+  on) and pick "ZanOS 1.2". Windows Boot Manager stays the normal start. To
   make ZanOS the default, change the boot order in the firmware settings.
   After installation, the computer starts ZanOS one time by itself to
   finish the install.
@@ -122,12 +122,12 @@ Check without changes
 Open Command Prompt (or PowerShell) in this folder and run (change the ISO
 path to yours):
 
-  Install-ZanOS.exe --dry-run --iso "D:\ZanOS-1.1-amd64-workstation-server.iso"
+  Install-ZanOS.exe --dry-run --iso "D:\ZanOS-1.2-amd64-workstation-server.iso"
 
 The program opens the ISO read-only and shows the steps. It does not change
 files or boot entries and does not need administrator rights.
 
-  Install-ZanOS.exe --selftest --iso "D:\ZanOS-1.1-amd64-workstation-server.iso"
+  Install-ZanOS.exe --selftest --iso "D:\ZanOS-1.2-amd64-workstation-server.iso"
 
 checks the program and reads the ISO file list.
 
@@ -141,7 +141,7 @@ ISO hash check
 --------------
 When you install from an ISO file, the installer checks the ISO file before it
 copies anything. It reads the expected SHA-256 from iso.sha256 (or from
-ZanOS-1.1-amd64-workstation-server.iso.sha256) next to the installer, or from
+ZanOS-1.2-amd64-workstation-server.iso.sha256) next to the installer, or from
 iso.sha256 next to the ISO file. It then computes the SHA-256 of the ISO file
 and compares the two. If they do not match, the install stops with a message.
 
@@ -158,7 +158,7 @@ Zubi copy taken from the ZanOS ISO has no sidecar and skips the hash check.
 Remove ZanOS
 ------------
 Run Uninstall-ZanOS.exe (or right-click it and pick Run as administrator).
-Or open Settings > Apps > ZanOS 1.1 (inside Windows) > Uninstall.
+Or open Settings > Apps > ZanOS 1.2 (inside Windows) > Uninstall.
 The ZanOS Uninstall window opens. Click Remove. The uninstaller removes the
 boot entry (including extra ZanOS boot entries), the boot loader and C:\ZanOS
 with all files in it. Windows and your other files are not changed.
@@ -168,7 +168,7 @@ Problems
 - Secure Boot: on the first start, a blue MokManager screen asks you to
   confirm the staged MOK and enter the password 1. Do the steps in "Secure
   Boot (UEFI)" above. If you do not see the blue screen, open the computer
-  boot menu and pick "ZanOS 1.1". If the first start still does not boot,
+  boot menu and pick "ZanOS 1.2". If the first start still does not boot,
   turn off Secure Boot in the firmware settings and start again.
 - TPM or BitLocker message on the first start: write down or photograph the
   exact text. Start Windows and send these files:
@@ -194,7 +194,7 @@ Problems
   C:\ZanOS\zubi-boot.log. Run Uninstall-ZanOS, check the free space and the
   Windows disk, then install again.
 - The computer starts Windows instead of ZanOS after the first start: open
-  the boot menu and pick "ZanOS 1.1" (see "Start ZanOS again").
+  the boot menu and pick "ZanOS 1.2" (see "Start ZanOS again").
 - "ZanOS could not find /ZanOS/disks/root.disk": start Windows and run
   "chkdsk /f C:". If it still fails, run Uninstall-ZanOS and install again.
 

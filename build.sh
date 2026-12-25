@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#  ZanOS 1.1 image builder  (resumable)
+#  ZanOS 1.2 image builder  (resumable)
 #
 #  Builds a bootable, installable ZanOS ISO on an Ubuntu host
 #  (WSL2 Ubuntu works). Base: the live Xfce image (current stable).
@@ -37,7 +37,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$HERE/work}"
-OUT="${OUT:-$HERE/ZanOS-1.1-amd64-workstation-server.iso}"
+OUT="${OUT:-$HERE/ZanOS-1.2-amd64-workstation-server.iso}"
 BASE_MIRROR="https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid"
 BASE_ISO="${BASE_ISO:-}"
 ISO_SHA256="${ISO_SHA256:-}"
@@ -863,7 +863,7 @@ apply_identity() {
   echo "zanos" > "$CHROOT/etc/hostname"
   grep -q '127.0.1.1' "$CHROOT/etc/hosts" || printf '127.0.1.1\tzanos\n' >> "$CHROOT/etc/hosts"
   cat > "$CHROOT/etc/issue" <<'EOS'
-ZanOS 1.1 (Northern Lights) \n \l
+ZanOS 1.2 (Northern Lights) \n \l
 Type your user name and password to sign in.
 EOS
   if [ -f "$CHROOT/etc/default/grub" ]; then
@@ -1299,17 +1299,17 @@ write_iso() {
   fi
   need_root pack
   msg "Applying ISO names and boot titles"
-  [ -d "$ISO_DIR/.disk" ] && printf 'ZanOS 1.1 (Northern Lights)\n' > "$ISO_DIR/.disk/info"
+  [ -d "$ISO_DIR/.disk" ] && printf 'ZanOS 1.2 (Northern Lights)\n' > "$ISO_DIR/.disk/info"
   local f
   for f in "$ISO_DIR"/boot/grub/grub.cfg "$ISO_DIR"/isolinux/*.cfg; do
     [ -f "$f" ] || continue
     sed -i \
-      -e 's/Live system (amd64 fail-safe mode)/ZanOS 1.1 (Northern Lights) - safe graphics/g' \
-      -e 's/Live system (amd64)/ZanOS 1.1 (Northern Lights) - live desktop/g' \
-      -e 's/Start \^installer/Install ZanOS 1.1/g' \
-      -e 's/Start installer with \^speech synthesis/Install ZanOS 1.1 with speech/g' \
-      -e 's/ZanOS 1\.0/ZanOS 1.1/g' \
-      -e 's/Debian GNU\/Linux/ZanOS 1.1/g' \
+      -e 's/Live system (amd64 fail-safe mode)/ZanOS 1.2 (Northern Lights) - safe graphics/g' \
+      -e 's/Live system (amd64)/ZanOS 1.2 (Northern Lights) - live desktop/g' \
+      -e 's/Start \^installer/Install ZanOS 1.2/g' \
+      -e 's/Start installer with \^speech synthesis/Install ZanOS 1.2 with speech/g' \
+      -e 's/ZanOS 1\.0/ZanOS 1.2/g' \
+      -e 's/Debian GNU\/Linux/ZanOS 1.2/g' \
       -e 's/debian-live/ZanOS/g' \
       "$f"
   done
@@ -1430,7 +1430,7 @@ EOS
     -c isolinux/boot.cat \
     -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
     -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat \
-    -V "ZanOS-1.1-amd64" \
+    -V "ZanOS-1.2-amd64" \
     -o "$OUT.tmp" "$ISO_DIR"
   mv -f "$OUT.tmp" "$OUT"
   mark iso

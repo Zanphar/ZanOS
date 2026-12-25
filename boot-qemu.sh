@@ -4,7 +4,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ISO="${1:-$HERE/ZanOS-1.1-amd64-workstation-server.iso}"
+ISO="${1:-$HERE/ZanOS-1.2-amd64-workstation-server.iso}"
 MEM="${2:-4096}"
 SOCK=/tmp/qmon.sock
 PIDFILE=/tmp/qemu.pid

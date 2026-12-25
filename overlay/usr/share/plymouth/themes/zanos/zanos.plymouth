@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=ZanOS
-Description=ZanOS 1.1 (Northern Lights) boot screen
+Description=ZanOS 1.2 (Northern Lights) boot screen
 ModuleName=script
 
 [script]

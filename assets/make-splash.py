@@ -118,7 +118,7 @@ def main():
               font=name_font, fill=(255, 255, 255))
 
     small = ImageFont.truetype(FONT_PLAIN, 46)
-    sub = "ZanOS 1.1 (Northern Lights)"
+    sub = "ZanOS 1.2 (Northern Lights)"
     box = draw.textbbox((0, 0), sub, font=small)
     draw.text(((W - (box[2] - box[0])) / 2 - box[0], 748), sub,
               font=small, fill=(184, 179, 201))

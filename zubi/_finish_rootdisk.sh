@@ -38,7 +38,7 @@ set default=0
 set timeout=5
 set root=(loop0)
 
-menuentry 'ZanOS 1.1 (Northern Lights)' --class zanos {
+menuentry 'ZanOS 1.2 (Northern Lights)' --class zanos {
     set root=(loop0)
     linux /boot/vmlinuz-6.12.122+deb13-amd64 root=/dev/loop0 rootfstype=ext4 rw fastboot zanos.zubi=/ZanOS/disks/root.disk zanos.zubihost=UUID=2FE58DEF414C49E8 quiet splash console=tty0 console=ttyS0,115200n8 $vt_handoff
     initrd /boot/initrd.img-6.12.122+deb13-amd64

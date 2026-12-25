@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ZanOS 1.1 Northern Lights — guide</title>
+<title>ZanOS 1.2 Northern Lights — guide</title>
 <meta name="description" content="How to start ZanOS, sign in, install it to a disk, use Server Setup, run Windows, macOS and FreeBSD programs, fix common problems, and build the image yourself.">
 <meta name="theme-color" content="#06060d">
 <link rel="icon" href="img/logo.png" type="image/png">
@@ -17,7 +17,7 @@
   <div class="wrap bar">
     <a class="brand" href="index.html">
       <img src="img/logo.png" alt="" width="30" height="30">
-      ZanOS <span class="ver">1.1 Northern Lights</span>
+      ZanOS <span class="ver">1.2 Northern Lights</span>
     </a>
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">
       <span></span><span></span><span></span>
@@ -78,7 +78,7 @@
             </li>
             <li>
               <h3>Pick the first menu entry</h3>
-              <p>The ZanOS boot menu appears. Press Enter on <b>ZanOS 1.1 (Northern Lights) &mdash; live desktop</b>.</p>
+              <p>The ZanOS boot menu appears. Press Enter on <b>ZanOS 1.2 (Northern Lights) &mdash; live desktop</b>.</p>
             </li>
             <li>
               <h3>Wait for the boot screen</h3>
@@ -149,10 +149,10 @@
               <p>The first ZanOS start shows <b>ZanOS Zubi</b> messages. It makes <b>C:\ZanOS\disks\root.disk</b> and copies the system into it. This takes several minutes; do not turn off the computer. Then sign in with the account you made.</p>
             </li>
           </ol>
-          <p>To start ZanOS again, pick <b>ZanOS 1.1</b> in the Windows boot menu on BIOS. On UEFI, open the boot menu of the computer (often F12, F11 or Esc at power on) and pick <b>ZanOS 1.1</b>; Windows Boot Manager stays the normal start. In ZanOS, the Windows disk is at <b>/host</b>.</p>
+          <p>To start ZanOS again, pick <b>ZanOS 1.2</b> in the Windows boot menu on BIOS. On UEFI, open the boot menu of the computer (often F12, F11 or Esc at power on) and pick <b>ZanOS 1.2</b>; Windows Boot Manager stays the normal start. In ZanOS, the Windows disk is at <b>/host</b>.</p>
           <p>On UEFI with Secure Boot on, ZanOS uses a signed boot chain: <b>shimx64.efi</b> starts the MOK-signed GRUB (<b>grubx64.efi</b>), which starts the ZanOS kernel. The kernel is signed with the ZanOS Machine Owner Key (MOK). The shim is the Debian 13 shim, signed by Microsoft; it trusts the Debian Secure Boot CA and the enrolled MOK. The installer copies the shim, Debian MokManager (<b>mmx64.efi</b>), GRUB and the ZanOS Machine Owner Key (<b>MOK.cer</b>) to <b>\EFI\ZanOS</b> on the EFI System Partition, and creates the boot entry for <b>shimx64.efi</b>. On UEFI Secure Boot systems the installer also stages the MOK for enrolment automatically: it writes the <b>MokNew</b> and <b>MokAuth</b> EFI variables, so MokManager already has the key ready. On the first start, MokManager starts by itself and shows a blue screen: if "Verification failed: (0x1A) Security Violation" appears, press Enter; press Enter at "Shim UEFI key management", choose <b>Enroll MOK</b>, choose <b>Continue</b>, choose <b>Yes</b>, enter the password <b>1</b> and choose <b>Reboot</b>. After that, Secure Boot starts ZanOS normally. You enrol the key only once per computer.</p>
-          <p>Use <b>System Upgrade</b> in ZanOS for package and kernel updates; a kernel update writes the Zubi boot menu again. The <b>Upgrade ZanOS</b> app on a newer live image does not list Zubi installs, because it looks at disk partitions. To remove ZanOS, run <b>Uninstall-ZanOS.exe</b> or open <b>Settings &gt; Apps &gt; ZanOS 1.1 (inside Windows)</b>, then click <b>Remove</b>. It removes the boot entry (and extra ZanOS boot entries), the boot loader and <b>C:\ZanOS</b> with all files in it.</p>
-          <p>To check the steps without changes, run <b>Install-ZanOS.exe --dry-run --iso "D:\ZanOS-1.1-amd64-workstation-server.iso"</b> in a Command Prompt. The <b>README.txt</b> in the Zubi folder has the common problems and fixes. When you install from an ISO file, the installer checks its SHA-256 using <b>iso.sha256</b> next to the installer or the ISO; the check is skipped if that sidecar file is missing.</p>
+          <p>Use <b>System Upgrade</b> in ZanOS for package and kernel updates; a kernel update writes the Zubi boot menu again. The <b>Upgrade ZanOS</b> app on a newer live image does not list Zubi installs, because it looks at disk partitions. To remove ZanOS, run <b>Uninstall-ZanOS.exe</b> or open <b>Settings &gt; Apps &gt; ZanOS 1.2 (inside Windows)</b>, then click <b>Remove</b>. It removes the boot entry (and extra ZanOS boot entries), the boot loader and <b>C:\ZanOS</b> with all files in it.</p>
+          <p>To check the steps without changes, run <b>Install-ZanOS.exe --dry-run --iso "D:\ZanOS-1.2-amd64-workstation-server.iso"</b> in a Command Prompt. The <b>README.txt</b> in the Zubi folder has the common problems and fixes. When you install from an ISO file, the installer checks its SHA-256 using <b>iso.sha256</b> next to the installer or the ISO; the check is skipped if that sidecar file is missing.</p>
           <p>Zubi changes the boot entry once. If BitLocker protection is on for the Windows drive, <b>Install-ZanOS.exe</b> turns it off for 2 restarts before the change; Windows turns it on again by itself after the next Windows starts, so Windows does not ask for a BitLocker recovery key. The Zubi GRUB menu also sets <b>tpm_fail_fatal=0</b>, so a GRUB TPM measurement error does not stop the start. The installer writes <b>C:\ProgramData\ZanOS\zubi-install.log</b> and diagnostics to <b>C:\ProgramData\ZanOS\zubi-diag.txt</b>. The first start writes <b>C:\ZanOS\zubi-boot.log</b>, and on an error it writes the exact text to <b>C:\ZanOS\zubi-last-error.txt</b>. Run <b>Install-ZanOS.exe --diagnose</b> in an administrator Command Prompt to write the diagnostics file again without changing anything. If a TPM or BitLocker screen stops the start, write down or photograph the exact text and send the diagnostics, boot log and error files.</p>
           <p>To give ZanOS more space later, run <b>Resize-ZanOS.exe</b>. It grows <b>C:\ZanOS\disks\root.disk</b> and updates the ZanOS disk size. ZanOS grows its file system to match on the next start. Shrinking is not supported.</p>
         </section>
@@ -308,9 +308,9 @@ zanos-macos-gcc --arm64 hello.c -o hello-mac-arm64</pre>
           <p>The image is built by one script from a live base ISO. Run it on a Linux machine or in WSL2 Ubuntu as root, inside a Linux folder (not on a Windows drive). It needs about 30 GB free and network access.</p>
           <pre class="code">sudo bash build.sh all   <span class="c"># every step that is not done yet</span>
 bash build.sh status     <span class="c"># which steps are done</span></pre>
-          <p>The steps are <b>deps</b>, <b>fetch</b>, <b>unpack</b>, <b>rootfs</b> and <b>pack</b>. Each finished step writes a marker, so a second run continues where the first stopped. The result is <code style="font-family:var(--mono)">ZanOS-1.1-amd64-workstation-server.iso</code> with its <code style="font-family:var(--mono)">.sha256</code> file. This is the same name as the file on the download page, so the image needs no new name.</p>
+          <p>The steps are <b>deps</b>, <b>fetch</b>, <b>unpack</b>, <b>rootfs</b> and <b>pack</b>. Each finished step writes a marker, so a second run continues where the first stopped. The result is <code style="font-family:var(--mono)">ZanOS-1.2-amd64-workstation-server.iso</code> with its <code style="font-family:var(--mono)">.sha256</code> file. This is the same name as the file on the download page, so the image needs no new name.</p>
           <p>What goes into the image: <code style="font-family:var(--mono)">packages.list</code> names the packages, <code style="font-family:var(--mono)">overlay/</code> holds the extra files, and <code style="font-family:var(--mono)">assets/</code> holds the pictures, including the boot screen made by <code style="font-family:var(--mono)">assets/make-splash.py</code>.</p>
-          <p>The complete source is on the <a href="download.html#source">download page</a> as <code style="font-family:var(--mono)">ZanOS-1.1-source.tar.gz</code>. Unpack it, then run <code style="font-family:var(--mono)">sudo bash build.sh all</code>. To make the archive again, run <code style="font-family:var(--mono)">bash distro.sh</code> on Linux, WSL or Git Bash, or <code style="font-family:var(--mono)">distro.bat</code> on Windows. Both scripts write the archive and its <code style="font-family:var(--mono)">.sha256</code> file to <code style="font-family:var(--mono)">site/downloads/</code>.</p>
+          <p>The complete source is on the <a href="download.html#source">download page</a> as <code style="font-family:var(--mono)">ZanOS-1.2-source.tar.gz</code>. Unpack it, then run <code style="font-family:var(--mono)">sudo bash build.sh all</code>. To make the archive again, run <code style="font-family:var(--mono)">bash distro.sh</code> on Linux, WSL or Git Bash, or <code style="font-family:var(--mono)">distro.bat</code> on Windows. Both scripts write the archive and its <code style="font-family:var(--mono)">.sha256</code> file to <code style="font-family:var(--mono)">site/downloads/</code>.</p>
           <div class="callout">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/></svg>
             <p>Full build notes, the folder layout and the hash of each image are in the <b>README.md</b> in the project root.</p>
@@ -374,7 +374,7 @@ bash build.sh status     <span class="c"># which steps are done</span></pre>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>ZanOS 1.1 Northern Lights. Version 1.1.</span>
+      <span>ZanOS 1.2 Northern Lights. Version 1.2.</span>
       <span>Copyright &copy; 2026-2027 Charles McDonald. All rights reserved.</span>
     </div>
   </div>

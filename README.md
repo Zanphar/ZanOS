@@ -1,4 +1,4 @@
-# ZanOS 1.1 "Northern Lights"
+# ZanOS 1.2 "Northern Lights"
 
 ZanOS is a live desktop and installer for 64-bit PCs. It uses the Xfce desktop. You
 can boot it from a USB stick and use it straight away, install it to a disk with
@@ -16,15 +16,15 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.1-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 24 Dec | Daily use and installs. | 6,632,865,792 bytes (6.18 GiB) |
+| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 24 Dec | Daily use and installs. | 6,632,865,792 bytes (6.18 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.1-amd64-workstation-server.iso` | `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00` |
 
-### `ZanOS-1.1-amd64-workstation-server.iso` — the product
+### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
 This is the image to give to a user. The ZanOS login window comes first, on virtual
 terminal 7. After the password the desktop starts on that same screen, so no second
@@ -93,11 +93,11 @@ It has everything in it:
 Run this in the folder that holds the image:
 
 ```
-sha256sum -c ZanOS-1.1-amd64-workstation-server.iso.sha256
+sha256sum -c ZanOS-1.2-amd64-workstation-server.iso.sha256
 ```
 
 A good file prints `OK`. A bad one prints `FAILED`; download it again. On Windows,
-use `Get-FileHash .\ZanOS-1.1-amd64-workstation-server.iso -Algorithm SHA256` in PowerShell and
+use `Get-FileHash .\ZanOS-1.2-amd64-workstation-server.iso -Algorithm SHA256` in PowerShell and
 compare the printed value with the table above.
 
 ## Write a USB stick
@@ -105,7 +105,7 @@ compare the printed value with the table above.
 The write replaces everything on the stick. Check the device name twice.
 
 ```
-sudo dd if=ZanOS-1.1-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
+sudo dd if=ZanOS-1.2-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
 sync
 ```
 
@@ -154,8 +154,8 @@ Steps:
    system into it. This takes several minutes. Do not turn off the computer.
 4. Sign in with the account you made. The Windows disk is at `/host` in ZanOS.
 
-To start ZanOS again, pick **ZanOS 1.1** in the Windows boot menu (BIOS), or
-open the computer boot menu (often F12, F11 or Esc) and pick **ZanOS 1.1**
+To start ZanOS again, pick **ZanOS 1.2** in the Windows boot menu (BIOS), or
+open the computer boot menu (often F12, F11 or Esc) and pick **ZanOS 1.2**
 (UEFI). On UEFI, Windows Boot Manager stays the normal start.
 
 Notes:
@@ -403,13 +403,13 @@ marker in `work/.state`, so a second run continues where the first stopped. The 
 takes about 25 to 40 minutes on a normal machine; most of that is the system image
 (squashfs) and the ISO write.
 
-The output is `ZanOS-1.1-amd64-workstation-server.iso` with its `.sha256` file next to it. This is
+The output is `ZanOS-1.2-amd64-workstation-server.iso` with its `.sha256` file next to it. This is
 the same name as the file in `dist/`, so the image needs no new name.
 
 ### Source package for the web site
 
 `bash distro.sh` on Linux, WSL or Git Bash, or `distro.bat` on Windows, packages the complete
-source as `site/downloads/ZanOS-1.1-source.tar.gz` with its `.sha256` file. It updates the
+source as `site/downloads/ZanOS-1.2-source.tar.gz` with its `.sha256` file. It updates the
 SHA-256 hash on the download page (`site/download.html`).
 
 The archive holds the ZanOS project folder and `os-sources/`, the source code of the
@@ -469,7 +469,7 @@ python3 -m http.server 8000
 
 The download buttons read `downloads/`, a folder inside the site. It holds the image, its
 hash file, the Zubi package `ZanOS-Zubi.zip` with its hash file, and the source archive
-`ZanOS-1.1-source.tar.gz` with its hash file. `ZanOS-Zubi.zip` is built from the `zubi/`
+`ZanOS-1.2-source.tar.gz` with its hash file. `ZanOS-Zubi.zip` is built from the `zubi/`
 folder (the `Install-ZanOS.exe` and `Uninstall-ZanOS.exe` C++ programs, `boot/` files,
 `README.txt` and `iso.sha256`) with `python3 tools/make-zubi-zip.py`, and is small, so it stays
 in `site/downloads/`. The same Zubi files are on the ISO in `zubi/`. The image and its
@@ -486,7 +486,7 @@ the folder to `dist/` on a Linux web server instead of copying the image.
 ## Notes
 
 - The boot menu shows on the image. Press Enter for
-  `ZanOS 1.1 (Northern Lights) - live desktop`.
+  `ZanOS 1.2 (Northern Lights) - live desktop`.
 - The login window runs on virtual terminal 7 and the desktop re-uses it. Press
   `Ctrl+Alt+F7` if the screen shows text.
 - The boot screen is a Plymouth theme named `zanos`. Its picture is

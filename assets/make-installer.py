@@ -117,7 +117,7 @@ def welcome():
     img = background()
     logo(img, 250)
     text(img, "ZanOS", FONT_BOLD, 132, 540)
-    text(img, "ZanOS 1.1 (Northern Lights)", FONT_PLAIN, 46, 710, GREY)
+    text(img, "ZanOS 1.2 (Northern Lights)", FONT_PLAIN, 46, 710, GREY)
     line(img, 790)
     img.save(os.path.join(HERE, "installer-welcome.png"), "PNG")
 

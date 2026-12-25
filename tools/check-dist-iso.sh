@@ -3,7 +3,7 @@
 # the login window and starts the desktop on the same screen.
 set -u
 cd /root/zanos-build || exit 1
-ISO=/mnt/c/Users/Bored/Desktop/Projects/ZanOS/dist/ZanOS-1.1-amd64-workstation-server.iso
+ISO=/mnt/c/Users/Bored/Desktop/Projects/ZanOS/dist/ZanOS-1.2-amd64-workstation-server.iso
 
 kill "$(cat /tmp/qemu.pid 2>/dev/null)" 2>/dev/null
 sleep 2

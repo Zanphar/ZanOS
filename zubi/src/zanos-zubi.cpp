@@ -1925,7 +1925,7 @@ static std::wstring DefaultUserName()
 
 static std::wstring FindIsoFile(const std::wstring& exeDir)
 {
-    const wchar_t* names[] = { L"ZanOS-1.1-amd64-workstation-server.iso" };
+    const wchar_t* names[] = { L"ZanOS-1.2-amd64-workstation-server.iso" };
     std::vector<std::wstring> folders;
     folders.push_back(exeDir);
     folders.push_back(CurrentDir());
@@ -2005,7 +2005,7 @@ static void RollbackInstall(const InstallState& st, const std::wstring& installD
     OutLine(L"The partial install was removed.");
 }
 
-// Find every BCD entry whose description is "ZanOS 1.1". Used to clean up
+// Find every BCD entry whose description is "ZanOS 1.2". Used to clean up
 // a partial or interrupted install when the saved GUID is missing.
 static std::vector<std::wstring> FindZanOSBcdGuids()
 {
@@ -2169,7 +2169,7 @@ static std::wstring Sha256File(const std::wstring& path)
 
 static std::wstring ReadExpectedIsoHash(const std::wstring& exeDir, const std::wstring& isoPath = L"")
 {
-    const wchar_t* names[] = { L"iso.sha256", L"ZanOS-1.1-amd64-workstation-server.iso.sha256" };
+    const wchar_t* names[] = { L"iso.sha256", L"ZanOS-1.2-amd64-workstation-server.iso.sha256" };
     std::vector<std::wstring> dirs;
     dirs.push_back(exeDir);
     if (!isoPath.empty()) {
@@ -2316,7 +2316,7 @@ static int RunInstaller(int argc, wchar_t** argv)
     if (!dry) {
         OpenZubiLog(L"zubi-install.log");
     }
-    const std::wstring bootName = L"ZanOS 1.1";
+    const std::wstring bootName = L"ZanOS 1.2";
     InstallState st;
     std::wstring password;
     std::wstring installDriveUsed = L"C:";
@@ -2499,7 +2499,7 @@ static int RunInstaller(int argc, wchar_t** argv)
             if (expectedIsoHash.empty()) {
                 OutLine(L"No ISO sidecar file (iso.sha256) was found; skipping the ISO hash check.");
             } else if (Lower(isoHash) != expectedIsoHash) {
-                Fail(L"The ISO file is not the ZanOS 1.1 Workstation & Server Edition ISO. "
+                Fail(L"The ISO file is not the ZanOS 1.2 Workstation & Server Edition ISO. "
                      L"Expected SHA-256 " + expectedIsoHash + L", but got " + isoHash +
                      L". Use the ZanOS ISO from the download page.");
             }
@@ -2539,12 +2539,12 @@ static int RunInstaller(int argc, wchar_t** argv)
             OutLine(L"Opening the ZanOS ISO (read-only)...");
             iso.Open(o.isoPath);
             if (!iso.Find({ L"live", L"filesystem.squashfs" }, squash) || squash.isDir) {
-                Fail(L"The ISO does not have live\\filesystem.squashfs. Use the ZanOS 1.1 Workstation & Server Edition ISO.");
+                Fail(L"The ISO does not have live\\filesystem.squashfs. Use the ZanOS 1.2 Workstation & Server Edition ISO.");
             }
             {
                 std::vector<IsoEntry> liveEntries;
                 if (!iso.ListDir({ L"live" }, liveEntries)) {
-                    Fail(L"The ISO does not have a live folder. Use the ZanOS 1.1 Workstation & Server Edition ISO.");
+                    Fail(L"The ISO does not have a live folder. Use the ZanOS 1.2 Workstation & Server Edition ISO.");
                 }
                 std::vector<std::wstring> kerns;
                 for (const auto& e : liveEntries) {
@@ -2574,7 +2574,7 @@ static int RunInstaller(int argc, wchar_t** argv)
                     if (found) break;
                 }
                 if (!found) {
-                    Fail(L"The ISO does not have a versioned live\\vmlinuz-* with a matching initrd.img-*. Use the ZanOS 1.1 Workstation & Server Edition ISO.");
+                    Fail(L"The ISO does not have a versioned live\\vmlinuz-* with a matching initrd.img-*. Use the ZanOS 1.2 Workstation & Server Edition ISO.");
                 }
             }
             double squashGB = (double)squash.totalSize() / (1024.0 * 1024.0 * 1024.0);
@@ -2804,8 +2804,8 @@ static int RunInstaller(int argc, wchar_t** argv)
 
         // Add or update the Uninstall entry in Settings > Apps.
         const wchar_t* uninstKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZanOS-Zubi";
-        RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"DisplayName", L"ZanOS 1.1 (inside Windows)");
-        RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"DisplayVersion", L"1.1");
+        RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"DisplayName", L"ZanOS 1.2 (inside Windows)");
+        RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"DisplayVersion", L"1.2");
         RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"Publisher", L"ZanOS");
         RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"InstallLocation", installDir);
         RegSetString(HKEY_LOCAL_MACHINE, uninstKey, L"UninstallString",
@@ -2825,9 +2825,9 @@ static int RunInstaller(int argc, wchar_t** argv)
         OutLine();
         if (firmware == L"UEFI") {
             OutLine(L"To start ZanOS again later, open the boot menu of the computer (often F12, F11 or Esc)");
-            OutLine(L"and pick \"ZanOS 1.1\". Windows Boot Manager stays the normal start.");
+            OutLine(L"and pick \"ZanOS 1.2\". Windows Boot Manager stays the normal start.");
         } else {
-            OutLine(L"To start ZanOS again later, pick \"ZanOS 1.1\" in the Windows boot menu.");
+            OutLine(L"To start ZanOS again later, pick \"ZanOS 1.2\" in the Windows boot menu.");
         }
         OutLine();
         if (o.noReboot) {
@@ -2993,7 +2993,7 @@ static void RemoveZanOSFirmwareEntries()
             if (b != std::wstring::npos) blockId = line.substr(b);
         } else if (s.rfind(L"description", 0) == 0) {
             size_t b = line.find_first_of(L" \t");
-            if (b != std::wstring::npos && IEquals(Trim(line.substr(b)), L"ZanOS 1.1")) blockZanOS = true;
+            if (b != std::wstring::npos && IEquals(Trim(line.substr(b)), L"ZanOS 1.2")) blockZanOS = true;
         } else if (s.rfind(L"path", 0) == 0 && s.find(L"\\efi\\zanos\\") != std::wstring::npos) {
             blockZanOS = true;
         }
@@ -3465,7 +3465,7 @@ static LRESULT CALLBACK ZubiWizardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
             L"  \x2022  ZanOS starts from the Windows boot menu.\n"
             L"  \x2022  You can remove ZanOS at any time with the uninstaller.\n\n"
             L"Click Next to continue.";
-        AddCtl(PG_WELCOME, L"STATIC", L"Install ZanOS 1.1 inside Windows", SS_LEFT, 32, 104, 656, 40, -1, g_fontH1);
+        AddCtl(PG_WELCOME, L"STATIC", L"Install ZanOS 1.2 inside Windows", SS_LEFT, 32, 104, 656, 40, -1, g_fontH1);
         AddCtl(PG_WELCOME, L"STATIC", welcome, SS_LEFT, 32, 160, 656, 230, -1, g_font);
 
         // Account page.
@@ -3556,7 +3556,7 @@ static LRESULT CALLBACK ZubiWizardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
         SelectObject(dc, g_font ? g_font : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc, RGB(150, 180, 220));
         r = { 580, 62, 700, 84 };
-        DrawTextW(dc, L"Version 1.1", -1, &r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(dc, L"Version 1.2", -1, &r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         SelectObject(dc, old);
         EndPaint(hwnd, &ps);
         return 0;

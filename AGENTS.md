@@ -4,8 +4,8 @@
   user to ask. Add one bullet per change under `## Unreleased` (or under a new
   dated section when a release is finished). Follow the rules at the top of
   `CHANGES.md`. Say what changed, why, and which files changed.
-- When a change rebuilds an artifact (`ZanOS-1.1-amd64-workstation-server.iso`,
-  `site/downloads/ZanOS-Zubi.zip`, `site/downloads/ZanOS-1.1-source.tar.gz`),
+- When a change rebuilds an artifact (`ZanOS-1.2-amd64-workstation-server.iso`,
+  `site/downloads/ZanOS-Zubi.zip`, `site/downloads/ZanOS-1.2-source.tar.gz`),
   record the new hashes in `CHANGES.md` as its rules say, update the docs and
   hash files, and run `tools/check-site-hashes.sh`.
 - Do not edit the block between `<!-- artifacts:start -->` and

@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Version 1.2 bump
+
+- Bumped the ZanOS version from 1.1 to 1.2 across the image, Zubi, docs, site and build scripts. Updated `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/zanos/welcome.html`, `overlay/usr/share/plymouth/themes/zanos/zanos.plymouth`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/applications/zanos-install.desktop`, `overlay/usr/local/sbin/zanos-zubi-update-grub`, `zubi/src/zanos-zubi.cpp`, `zubi/README.txt`, `zubi/_finish_rootdisk.sh`, `zubi/_make_installed_rootdisk.sh`, `assets/make-splash.py` and `assets/make-installer.py`. Updated `build.sh`, `README.md`, `LICENSE.md`, `packages.list`, `os-sources/README.txt`, `site/index.html`, `site/docs.html`, `site/download.html`, `AGENTS.md`, `distro.sh`, `distro.bat`, `boot-qemu.sh`, and the tools under `tools/`. Renamed the build outputs to `ZanOS-1.2-amd64-workstation-server.iso` and `ZanOS-1.2-source.tar.gz`. Artifact rebuild and hash updates are still pending.
+
+
 ### Sound volume: start at 50% and remember one level for the whole system
 
 - Changed the sound volume to start at 50% instead of the maximum (100%), and to remember one level for the whole system. Added `overlay/usr/local/bin/zanos-volume` and the autostart entry `overlay/etc/xdg/autostart/zanos-volume.desktop`. At sign-in the helper waits for the PulseAudio default output, puts the saved volume and mute state on it, or sets 50% when there is no saved level and saves it. It then follows `pactl subscribe` and writes each volume or mute change to `/var/lib/zanos/volume` (`volume=<percent>` and `muted=<0|1>`), and gives a newly selected output device the saved level. The file is one system-wide setting shared by all accounts: added `overlay/var/lib/zanos/volume` with `volume=50` and `muted=0`, and `build.sh` sets the folder to `root:audio` mode 775 and the file to `root:audio` mode 664 so every normal account (member of the audio group) can save the level. `zanos-volume --get` prints the saved level and `zanos-volume --set N` saves N percent. Updated `overlay/usr/share/man/man1/zanos.1`, `README.md` and `site/docs.html`.

@@ -11,7 +11,7 @@ rm -f /tmp/serial.sock /tmp/serial.log /tmp/serial.in /tmp/qmon.sock
 rm -f /tmp/frame-*.png
 
 qemu-system-x86_64 -name ZanOS-BootSplash -m 4096 -smp 2 -enable-kvm -cpu host \
-  -cdrom ZanOS-1.1-amd64-workstation-server.iso -boot d \
+  -cdrom ZanOS-1.2-amd64-workstation-server.iso -boot d \
   -device qemu-xhci -device usb-tablet \
   -vga std -display none \
   -serial unix:/tmp/serial.sock,server,nowait \

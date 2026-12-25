@@ -1,7 +1,7 @@
-PRETTY_NAME="ZanOS 1.1 (Northern Lights)"
+PRETTY_NAME="ZanOS 1.2 (Northern Lights)"
 NAME="ZanOS"
-VERSION_ID="1.1"
-VERSION="1.1 (Northern Lights)"
+VERSION_ID="1.2"
+VERSION="1.2 (Northern Lights)"
 VERSION_CODENAME=northernlights
 ID=zanos
 ID_LIKE=debian

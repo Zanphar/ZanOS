@@ -11,7 +11,7 @@ rm -f /tmp/serial.sock /tmp/serial.log /tmp/serial.in /tmp/qmon.sock
 qemu-system-x86_64 -name ZanOS-DarwinCLI -m 4096 -smp 2 -enable-kvm -cpu host \
   -kernel work/iso/live/vmlinuz -initrd work/iso/live/initrd.img \
   -append "boot=live components quiet splash console=ttyS0,115200" \
-  -cdrom ZanOS-1.1-amd64-workstation-server.iso \
+  -cdrom ZanOS-1.2-amd64-workstation-server.iso \
   -device qemu-xhci -device usb-tablet \
   -vga std -display none \
   -serial unix:/tmp/serial.sock,server,nowait \

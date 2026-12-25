@@ -1,14 +1,14 @@
 @echo off
 setlocal EnableExtensions
 rem Package the complete ZanOS source for the web site.
-rem Output: site\downloads\ZanOS-1.1-source.tar.gz and its .sha256 file.
+rem Output: site\downloads\ZanOS-1.2-source.tar.gz and its .sha256 file.
 rem Run from the project folder: distro.bat
 rem It includes the ZanOS project and os-sources\: the source code of the
 rem software in the image (Debian source packages and the extra layers).
 rem It prints every step and every file it copies, leaves out or removes.
 
 echo ZanOS source packager
-set "NAME=ZanOS-1.1-source"
+set "NAME=ZanOS-1.2-source"
 set "HERE=%~dp0"
 if "%HERE:~-1%"=="\" set "HERE=%HERE:~0,-1%"
 set "OUTDIR=%HERE%\site\downloads"

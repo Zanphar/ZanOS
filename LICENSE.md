@@ -1,6 +1,6 @@
 # ZanOS licenses
 
-ZanOS 1.1 "Northern Lights" is a live desktop and installer image. The image,
+ZanOS 1.2 "Northern Lights" is a live desktop and installer image. The image,
 the Zubi package and the source archive contain the ZanOS project files and a
 large amount of third-party software. This file lists the copyright and the
 licenses of each part.
@@ -106,7 +106,7 @@ These layers come from the project sources in `os-sources/extra/` or from
   `LGPL-2`, `LGPL-2.1`, `LGPL-3`, `MPL-1.1`, `MPL-2.0`, `OFL-1.1`.
 - The license files of the extra layers are named in the table in section 3.
   They are in the installed image and in the source archive
-  `site/downloads/ZanOS-1.1-source.tar.gz`.
+  `site/downloads/ZanOS-1.2-source.tar.gz`.
 - The source code for the image is in that same source archive (`os-sources/`).
 - The complete text of the BSDulator Source Available License 1.0 is in
   Appendix A. The standard MIT and BSD-2-Clause texts are below.

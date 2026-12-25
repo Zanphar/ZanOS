@@ -13,9 +13,9 @@ set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 DIST="$HERE/dist"
 SITE="$HERE/site/downloads"
-ISO="ZanOS-1.1-amd64-workstation-server.iso"
+ISO="ZanOS-1.2-amd64-workstation-server.iso"
 SUMFILE="$ISO.sha256"
-ARCHIVES="ZanOS-Zubi.zip ZanOS-1.1-source.tar.gz ZanBar.zip"
+ARCHIVES="ZanOS-Zubi.zip ZanOS-1.2-source.tar.gz ZanBar.zip"
 
 if [ "${1:-}" = "--fix" ]; then
   mkdir -p "$SITE"

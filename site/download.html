@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download ZanOS 1.1 Northern Lights</title>
-<meta name="description" content="Download the ZanOS 1.1 Northern Lights image: size, SHA-256 hash, write instructions and what the system can do.">
+<title>Download ZanOS 1.2 Northern Lights</title>
+<meta name="description" content="Download the ZanOS 1.2 Northern Lights image: size, SHA-256 hash, write instructions and what the system can do.">
 <meta name="theme-color" content="#06060d">
 <link rel="icon" href="img/logo.png" type="image/png">
 <link rel="stylesheet" href="style.css">
@@ -17,7 +17,7 @@
   <div class="wrap bar">
     <a class="brand" href="index.html">
       <img src="img/logo.png" alt="" width="30" height="30">
-      ZanOS <span class="ver">1.1 Northern Lights</span>
+      ZanOS <span class="ver">1.2 Northern Lights</span>
     </a>
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">
       <span></span><span></span><span></span>
@@ -36,7 +36,7 @@
   <section class="page-head">
     <div class="wrap">
       <p class="eyebrow"><span class="dot"></span>Download</p>
-      <h1>Get ZanOS 1.1 Northern Lights</h1>
+      <h1>Get ZanOS 1.2 Northern Lights</h1>
       <p class="lead">This image boots directly to the ZanOS login screen followed by the Xfce desktop. It supports both legacy BIOS and UEFI systems, includes the ZanOS Installer for disk installation, and carries Wine for Windows programs, Darling for macOS programs, bsdulator for FreeBSD programs and compilers for three systems.</p>
     </div>
   </section>
@@ -53,7 +53,7 @@
         </header>
 
         <div class="iso-meta">
-          <div><span>File</span><b>ZanOS-1.1-amd64-workstation-server.iso</b></div>
+          <div><span>File</span><b>ZanOS-1.2-amd64-workstation-server.iso</b></div>
           <div><span>Size</span><b>6.18 GiB &middot; 6,632,865,792 bytes</b></div>
           <div><span>Sign-in</span><b>zanos / zanos</b></div>
         </div>
@@ -67,11 +67,11 @@
         </div>
 
         <div class="actions">
-          <a class="btn btn--primary" href="downloads/ZanOS-1.1-amd64-workstation-server.iso" download>
+          <a class="btn btn--primary" href="downloads/ZanOS-1.2-amd64-workstation-server.iso" download>
             Download image
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
           </a>
-          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-1.1-amd64-workstation-server.iso.sha256" download>Hash file</a>
+          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256" download>Hash file</a>
         </div>
       </article>
 
@@ -148,7 +148,7 @@
         </header>
 
         <div class="iso-meta">
-          <div><span>File</span><b>ZanOS-1.1-source.tar.gz</b></div>
+          <div><span>File</span><b>ZanOS-1.2-source.tar.gz</b></div>
           <div><span>Includes</span><b>Build scripts, overlay, patches, assets, tools, web site, software sources</b></div>
           <div><span>Size</span><b>about 9.6 GiB</b></div>
           <div><span>Needs</span><b>Linux or WSL2 Ubuntu to build</b></div>
@@ -163,11 +163,11 @@
         </div>
 
         <div class="actions">
-          <a class="btn btn--primary" href="downloads/ZanOS-1.1-source.tar.gz" download>
+          <a class="btn btn--primary" href="downloads/ZanOS-1.2-source.tar.gz" download>
             Download source
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
           </a>
-          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-1.1-source.tar.gz.sha256" download>Hash file</a>
+          <a class="btn btn--ghost btn--small" href="downloads/ZanOS-1.2-source.tar.gz.sha256" download>Hash file</a>
         </div>
       </article>
 
@@ -199,11 +199,11 @@
           <h2 style="margin:14px 0 16px">One command, then compare</h2>
           <p class="lead">A long download over the internet can fail quietly. Run the check before you write the stick.</p>
           <pre class="code"><span class="c"># run this inside the folder that holds the images</span>
-sha256sum -c ZanOS-1.1-amd64-workstation-server.iso.sha256</pre>
+sha256sum -c ZanOS-1.2-amd64-workstation-server.iso.sha256</pre>
           <p class="lead" style="margin-top:8px">A good file prints <b style="color:var(--text)">OK</b>. A bad one prints <b style="color:var(--text)">FAILED</b>; download it again.</p>
-          <p class="lead" style="margin-top:8px">For the source archive, run <code style="font-family:var(--mono)">sha256sum -c ZanOS-1.1-source.tar.gz.sha256</code> in the same folder. For the Zubi package, run <code style="font-family:var(--mono)">sha256sum -c ZanOS-Zubi.zip.sha256</code>.</p>
+          <p class="lead" style="margin-top:8px">For the source archive, run <code style="font-family:var(--mono)">sha256sum -c ZanOS-1.2-source.tar.gz.sha256</code> in the same folder. For the Zubi package, run <code style="font-family:var(--mono)">sha256sum -c ZanOS-Zubi.zip.sha256</code>.</p>
           <p class="lead" style="margin-top:18px">On Windows, open PowerShell in the same folder and run:</p>
-          <pre class="code">Get-FileHash .\ZanOS-1.1-amd64-workstation-server.iso -Algorithm SHA256</pre>
+          <pre class="code">Get-FileHash .\ZanOS-1.2-amd64-workstation-server.iso -Algorithm SHA256</pre>
           <p class="lead" style="margin-top:8px">Compare the printed hash with the one on this page, letter by letter.</p>
         </div>
 
@@ -212,7 +212,7 @@ sha256sum -c ZanOS-1.1-amd64-workstation-server.iso.sha256</pre>
           <h2 style="margin:14px 0 16px">Careful: the stick is erased</h2>
           <p class="lead">Use a stick of 8 GB or more. The write replaces everything on it.</p>
           <pre class="code"><span class="c"># Linux. Find the stick first: lsblk</span>
-sudo dd if=ZanOS-1.1-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
+sudo dd if=ZanOS-1.2-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
 sync</pre>
           <p class="lead" style="margin-top:10px">On Windows and macOS you can use balenaEtcher, or Rufus on Windows in DD mode. Pick the stick, not a disk with your files.</p>
           <div class="callout" style="margin-top:20px">
@@ -293,7 +293,7 @@ sync</pre>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>ZanOS 1.1 Northern Lights. Version 1.1.</span>
+      <span>ZanOS 1.2 Northern Lights. Version 1.2.</span>
       <span>Copyright &copy; 2026-2027 Charles McDonald. All rights reserved.</span>
     </div>
   </div>

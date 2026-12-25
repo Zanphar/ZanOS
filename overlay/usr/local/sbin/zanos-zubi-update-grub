@@ -36,9 +36,9 @@ tmp="/boot/grub/grub.cfg.tmp.$$"
         version="${kernel#/boot/vmlinuz-}"
         [ -f "/boot/initrd.img-$version" ] || continue
         if [ "$n" -eq 0 ]; then
-            title="ZanOS 1.1 (Northern Lights)"
+            title="ZanOS 1.2 (Northern Lights)"
         else
-            title="ZanOS 1.1 (Northern Lights), Linux $version"
+            title="ZanOS 1.2 (Northern Lights), Linux $version"
         fi
         echo ""
         echo "menuentry '$title' --class zanos {"
