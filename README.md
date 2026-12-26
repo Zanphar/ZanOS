@@ -16,13 +16,13 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 24 Dec | Daily use and installs. | 6,632,865,792 bytes (6.18 GiB) |
+| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 25 Dec | Daily use and installs. | 7,355,400,192 bytes (6.85 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
@@ -447,7 +447,7 @@ archive.
 | `tools/darling-cli-check.sh` | Boots the image and runs a macOS program. |
 | `tools/check-darling-hash.sh` | Tests the Darling download guard and the left-out package list. |
 | `tools/verify-iso.sh` | Compares the built image hash with the hash in `dist`. |
-| `tools/check-site-hashes.sh` | Compares the image, its hash file and the archive hashes in `site/downloads` with `dist`; `--fix` copies the image and its hash file. Run it after a rebuild. |
+| `tools/check-site-hashes.sh` | Compares the image, its hash file and the archive hashes in `site/downloads` with `dist`, and the hashes on `site/download.html` and `README.md` with their `.sha256` files; `--fix` copies the image and its hash file; `--ci` checks only the files in git and runs in the GitHub Action `.github/workflows/check-site-hashes.yml` on each push and pull request. Run it after a rebuild. |
 | `tools/archive-modes.ps1` | Sets the file modes in the source archive made by `distro.bat`: `0755` on folders and program files, `0644` on other files. Windows `tar.exe` stores every file as `0666`, which stops `./build.sh` from running after an unpack on Linux. `distro.bat` runs it for you. |
 | `tools/get-os-sources.sh` | Downloads the software sources in `tools/os-sources.tsv` to `os-sources/` and checks each SHA-256 hash (Linux, WSL or Git Bash). `distro.sh` runs it before it makes the archive. |
 | `tools/get-os-sources.ps1` | The same for Windows PowerShell. `distro.bat` runs it before it makes the archive. |

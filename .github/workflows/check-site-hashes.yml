@@ -1,0 +1,17 @@
+name: Check site hashes
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-site-hashes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      - name: Check the download hashes
+        run: bash tools/check-site-hashes.sh --ci

@@ -28,6 +28,14 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### CI check for the ISO size and build date
+
+- Extended the hash check in `tools/check-site-hashes.sh` so it also fails when the ISO size or build date is out of date. It reads the ISO size and build date from the **Current artifacts (automatic)** block in `CHANGES.md` (written by `tools/update-changes.py` from the ISO in `dist/`), then compares them with `site/download.html` (ISO card and USB stick card size), `site/index.html` (hero note, stats box and edition card size) and `README.md` (the Built and Size cells of the ISO row). If `site/download.html` or `site/index.html` shows a `Built <date>` text that differs from the ISO build date, it fails too. This runs in `--ci` mode, so `.github/workflows/check-site-hashes.yml` now catches a stale size or date on every push and pull request, without `dist/` or the large archives. `tools/check-site-hashes.sh --ci` reports OK on the current files.
+
+### GitHub Action for the download hashes
+
+- Added `.github/workflows/check-site-hashes.yml`, which runs `tools/check-site-hashes.sh --ci` on every push and pull request, so a stale download hash fails before it ships. Added the `--ci` mode to `tools/check-site-hashes.sh`: it checks only the files in git, so it works on a fresh checkout without `dist/` or the large archives. It checks that `site/downloads/*.sha256` matches each tracked archive, that `zubi/iso.sha256` matches `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, and that the hashes on `site/download.html` and in `README.md` match their `.sha256` files. The normal mode also runs these checks. Fixed the stale ISO facts the new check found: `site/download.html` and `README.md` still showed the old ISO hash `d78a6b25eb6e635234492f33c36854ac3e89b6f1157232f3e7ad4332af11ce00` and size 6.18 GiB; they now show SHA-256 `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248`, 7,355,400,192 bytes (6.85 GiB), built 25 Dec 2026. Updated the ISO size on `site/index.html` to 6.85 GiB too. `tools/check-site-hashes.sh --ci` reports OK.
+
 ### Source archive rebuilt without the ISO
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `distro.sh` so the archive holds only source code and no built ISO file. `distro.sh` now skips `*.iso` and `*.iso.sha256` files, so the ISO and its hash file no longer go into the archive. New source archive: `ZanOS-1.2-source.tar.gz`, 10,385,679,239 bytes, SHA-256 `14fd0a48c8f939313c424ee5ead844e561dd888e85769bfe0bd491a797683fb6`. Updated `site/downloads/ZanOS-1.2-source.tar.gz.sha256` and `site/download.html`. `tools/check-site-hashes.sh` reports OK.
