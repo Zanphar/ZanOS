@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt with the release link
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash tools/release.sh`, so the archive holds the current `README.md` and `site/download.html` with the GitHub release link. New source archive: 10,393,098,774 bytes (9.68 GiB); its SHA-256 `bc8ef1ed1541d9f7829b2e1fb07405cd6e89c1a077202f3b9278718232ac9a75` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash on `site/download.html` and in the GitHub release notes. `tools/check-site-hashes.sh` reports OK. The Zubi ZIP did not change (SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`).
+
 ### GitHub release link on the download page and README.md
 
 - Added a link to the ZanOS 1.2 GitHub release (`https://github.com/ZanPhar/ZanOS/releases/tag/v1.2`) on `site/download.html` and in `README.md`. The page and README note that the release has the Zubi package and the hash files, while the ISO and the source archive are larger than the 2 GiB limit for GitHub release files and stay on the download page.
