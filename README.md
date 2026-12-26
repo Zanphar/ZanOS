@@ -561,7 +561,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,393,098,774 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,393,293,576 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads

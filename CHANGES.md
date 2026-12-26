@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt with the package list and checks
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz`, so the archive holds the current `README.md` with the section "Packages in the image" and the new checks (`tools/check-version-packages.py`, updated `tools/check-site-hashes.sh` and `tools/update-changes.py`). New source archive: 10,393,293,576 bytes (9.68 GiB); its SHA-256 `0b6979f1d68910804f06c11752213dd7f6c4b578242fdc0ea61a4fc8cd632ed4` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
+- The first run of `tools/release.sh` made a corrupt archive: `gzip -t` reported `invalid compressed data--crc error` and the hash did not match the `.sha256` file, so the script stopped at its check step with exit 1. A second run of `bash distro.sh` made a good archive; `sha256sum -c`, `gzip -t` and a test unpack of `README.md` all pass. The Zubi ZIP did not change (SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`).
+
 ### CI check for package list drift and the change note
 
 - Extended `tools/check-version-packages.py`. The package list in `README.md` now sits between `<!-- packages:start -->` and `<!-- packages:end -->`, and the check fails when that block differs from `packages.list` (a missing package, an extra package or a different order).
@@ -469,7 +474,7 @@ completed changes and gives the rules for future changes and updates.
 - **Current artifacts (automatic).**
   - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,921,035 bytes (2853 KB), SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,393,098,774 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,393,293,576 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
