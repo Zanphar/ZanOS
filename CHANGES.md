@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### CI check for package list drift and the change note
+
+- Extended `tools/check-version-packages.py`. The package list in `README.md` now sits between `<!-- packages:start -->` and `<!-- packages:end -->`, and the check fails when that block differs from `packages.list` (a missing package, an extra package or a different order).
+- The check also fails when `packages.list` changed since the base commit and `CHANGES.md` adds no bullet (a line that starts with `- `) that mentions a package or the package list. The base is the `CHECK_BASE` value from the GitHub Action: the previous commit on a push, or the pull request base. Without it, the script uses `origin/main`, then `HEAD~1`. The workflow now checks out with `fetch-depth: 0` so the base commit is there. Updated the `README.md` checks table row.
+
 ### CI check for the version string and the package list
 
 - Added `tools/check-version-packages.py` and a step in `.github/workflows/check-site-hashes.yml`. It reads the version from `overlay/etc/os-release` (`1.2`) and fails when that string is missing from the version files and docs: `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/zanos/welcome.html`, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html` and `CHANGES.md`.

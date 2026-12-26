@@ -13,6 +13,8 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Check the download hashes
         run: bash tools/check-site-hashes.sh --ci
       - name: Check the artifact block in CHANGES.md
@@ -20,4 +22,6 @@ jobs:
       - name: Check the .sha256 file names
         run: bash tools/check-sha256-paths.sh
       - name: Check the version string and package list
+        env:
+          CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: python3 tools/check-version-packages.py

@@ -357,6 +357,7 @@ takes about 100 seconds; from a disk it is much shorter.
 installs every package in it. ClamAV is the antivirus (`clamav`,
 `clamav-daemon` and `clamav-freshclam`). The full list is:
 
+<!-- packages:start -->
 ```
 xfce4
 xfce4-whiskermenu-plugin
@@ -477,6 +478,7 @@ kdevelop
 emacs
 neovim
 ```
+<!-- packages:end -->
 
 ---
 
@@ -612,7 +614,7 @@ the ISO: build it with `./build.sh pack`, copy it to `dist/` and
 | `tools/make-zubi-zip.py` | Builds `site/downloads/ZanOS-Zubi.zip` and its `.sha256` file from `zubi/`, and updates the Zubi hash and size on `site/download.html`. Run it after `zubi/build-zubi.sh` or a change to `zubi/README.txt`. |
 | `tools/release.sh` | Runs the release rebuild steps in order: Zubi ZIP, source archive, the automatic block in `CHANGES.md`, then `tools/check-site-hashes.sh`. |
 | `tools/check-sha256-paths.sh` | Checks that every tracked `.sha256` file under `site/downloads/`, `dist/` and `zubi/` names only its own file, with no build path. Runs in the GitHub Action. |
-| `tools/check-version-packages.py` | Checks that the version string from `overlay/etc/os-release` (`1.2`) is in the version files and docs (`os-release`, `lsb-release`, installer branding, `zanos.1`, welcome page, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html`, `CHANGES.md`), and that `README.md` names every package in `packages.list`. Runs in the GitHub Action. |
+| `tools/check-version-packages.py` | Checks that the version string from `overlay/etc/os-release` (`1.2`) is in the version files and docs (`os-release`, `lsb-release`, installer branding, `zanos.1`, welcome page, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html`, `CHANGES.md`), that the package block in `README.md` holds the same packages in the same order as `packages.list`, and that a change to `packages.list` adds a note about the packages to `CHANGES.md`. Runs in the GitHub Action. |
 
 ---
 
