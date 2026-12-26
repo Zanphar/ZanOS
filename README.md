@@ -16,13 +16,13 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 25 Dec | Daily use and installs. | 7,355,400,192 bytes (6.85 GiB) |
+| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 26 Dec | Daily use and installs. | 7,377,076,224 bytes (6.87 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 

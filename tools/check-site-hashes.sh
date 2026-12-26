@@ -7,7 +7,8 @@
 #   - a hash file in site/downloads/ does not match its archive,
 #   - a hash on site/download.html or README.md does not match its .sha256 file,
 #   - the ISO size or build date on site/download.html, site/index.html or
-#     README.md does not match the artifacts block in CHANGES.md, which
+#     README.md does not match, or is missing, against the artifacts block in
+#     CHANGES.md, which
 #     tools/update-changes.py writes from the ISO in dist/.
 #
 #   tools/check-site-hashes.sh          compare, exit 1 on a difference
@@ -186,14 +187,24 @@ check_tracked() {
       fi
     fi
 
-    # If the download page or the index page shows a build date, it must
-    # match the ISO build date too.
+    # site/download.html and site/index.html must show the ISO build date.
+    # The HTML tags are removed first, so "<span>Built</span><b>25 Dec
+    # 2026</b>" reads as "Built 25 Dec 2026".
     local page shown
     for page in site/download.html site/index.html; do
-      [ -f "$HERE/$page" ] || continue
-      shown=$(grep -oE 'Built [0-9]{1,2} [A-Za-z]+( [0-9]{4})?' "$HERE/$page" | head -n 1 | sed 's/^Built //')
+      if [ ! -f "$HERE/$page" ]; then
+        echo "MISSING  $page"
+        fail=1
+        continue
+      fi
+      shown=$(sed -e 's/<[^>]*>/ /g' "$HERE/$page" \
+        | grep -oE 'Built[[:space:]]+[0-9]{1,2}[[:space:]]+[A-Za-z]+([[:space:]]+[0-9]{4})?' \
+        | head -n 1 \
+        | sed -E 's/^Built[[:space:]]+//; s/[[:space:]]+/ /g')
       if [ -z "$shown" ]; then
-        echo "SKIP     $page shows no build date"
+        echo "STALE    $page shows no build date"
+        echo "         expected: Built $iso_date"
+        fail=1
       elif [ "$shown" = "$iso_date" ] || [ "$shown" = "$iso_day" ]; then
         echo "OK       $page build date"
       else

@@ -28,6 +28,18 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt with the latest files
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh` so the archive holds the current `build.sh`, `packages.list`, `README.md`, `CHANGES.md`, download and index pages, and hash check script. New source archive: 10,389,933,168 bytes (9.68 GiB); its SHA-256 `7d552560888e8f296fa6846e0b43bdca460eac72a79f55dcab34bf597c743385` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. `distro.sh` updated the hash on `site/download.html`. `tools/check-site-hashes.sh` reports OK.
+
+### ISO rebuilt with ClamAV
+
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` on the WSL Ubuntu build host with `./build.sh rootfs` and `./build.sh pack`, so the image now holds ClamAV 1.4.6 (`clamav`, `clamav-daemon`, `clamav-freshclam`) and starts `clamav-daemon.service` and `clamav-freshclam.service` at boot in both workstation and server modes. New ISO: 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af` (was `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248`, 7,355,400,192 bytes). Copied the ISO to `dist/` and `site/downloads/`; updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html`, `site/index.html` and `README.md`; rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256` (SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`, 2,921,035 bytes) and updated its hash on `site/download.html`. `tools/check-site-hashes.sh` reports OK.
+
+### ISO build date on the download and index pages
+
+- Added the ISO build date (`Built 25 Dec 2026`) to the ISO card on `site/download.html` and to the spec list on `site/index.html`. The hash check in `tools/check-site-hashes.sh` now fails when either page shows no build date or a different date; it no longer skips them.
+
 ### CI check for the ISO size and build date
 
 - Extended the hash check in `tools/check-site-hashes.sh` so it also fails when the ISO size or build date is out of date. It reads the ISO size and build date from the **Current artifacts (automatic)** block in `CHANGES.md` (written by `tools/update-changes.py` from the ISO in `dist/`), then compares them with `site/download.html` (ISO card and USB stick card size), `site/index.html` (hero note, stats box and edition card size) and `README.md` (the Built and Size cells of the ISO row). If `site/download.html` or `site/index.html` shows a `Built <date>` text that differs from the ISO build date, it fails too. This runs in `--ci` mode, so `.github/workflows/check-site-hashes.yml` now catches a stale size or date on every push and pull request, without `dist/` or the large archives. `tools/check-site-hashes.sh --ci` reports OK on the current files.
@@ -416,8 +428,8 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,355,400,192 bytes (6.85 GiB), built 25 Dec 2026, SHA-256 `02aa7443ac6643ef2282f5229c1ca6f8ae90d9cc76539870b246128e48a8b248`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,035 bytes (2853 KB), SHA-256 `9eceb178a3b532a4bcdad68495a6465e62654d9aa131a5bf886b3f3715fdca89`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,035 bytes (2853 KB), SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`.
   - Source archive: `ZanOS-1.2-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
