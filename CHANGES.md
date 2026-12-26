@@ -28,6 +28,14 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Check the .sha256 file names in CI
+
+- Added `tools/check-sha256-paths.sh`, which fails when a tracked `.sha256` file under `site/downloads/`, `dist/` or `zubi/` does not name only its own file. Every line must be `<hash>  <file>`, with no `/`, `\` or drive letter in the name. The build host writes the absolute build path into its `.sha256` file, so a copy from the build tree can carry that path into the site or the repo. Added the step `bash tools/check-sha256-paths.sh` to `.github/workflows/check-site-hashes.yml`, so a bad `.sha256` file fails the workflow. Updated the scripts table in `README.md`. `bash tools/check-sha256-paths.sh` reports OK on the current files.
+
+### Release script
+
+- Added `tools/release.sh`, which runs the release rebuild steps in order: rebuild `site/downloads/ZanOS-Zubi.zip` with `tools/make-zubi-zip.py`, rebuild the source archive with `distro.sh`, update the automatic artifacts block in `CHANGES.md` with `tools/update-changes.py`, then run `tools/check-site-hashes.sh`. It stops at the first step that fails. It does not build the ISO. Documented it in `README.md`. Ran `bash tools/release.sh`: it rebuilt `ZanOS-Zubi.zip` and the source archive (10,392,996,049 bytes; its SHA-256 `21b7d203d2a7b807b4333a583da1ef425d1fbbbc008f70499bc10af845662b00` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`), updated the hash on `site/download.html`, updated the automatic block, and `tools/check-site-hashes.sh` reports OK.
+
 ### Check the automatic block in CHANGES.md
 
 - Added a `--check` mode to `tools/update-changes.py`. It fails with exit 1 when the automatic artifacts block in `CHANGES.md` is missing or out of date. It compares the ISO and Zubi hashes in the block with their `.sha256` files and checks that the source line names its `.sha256` file, so it works in CI without the large files; when an artifact file is present, it also checks the size and the ISO build date. Added the step `python3 tools/update-changes.py --check` to `.github/workflows/check-site-hashes.yml`, so a stale block fails the workflow.

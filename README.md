@@ -435,6 +435,29 @@ many GB from the Debian mirrors and GitHub. The archive leaves out `dist/`,
 the source. The download page has a **Download source** button that reads this
 archive.
 
+### Rebuild all release artifacts
+
+After you rebuild the image, change files in `zubi/`, or change the docs or the
+web site, run:
+
+```
+bash tools/release.sh
+```
+
+It runs the steps in order and stops at the first one that fails:
+
+1. rebuilds `site/downloads/ZanOS-Zubi.zip` with `tools/make-zubi-zip.py`;
+2. rebuilds the source archive with `distro.sh`;
+3. updates the automatic artifacts block in `CHANGES.md` with
+   `tools/update-changes.py`;
+4. runs `tools/check-site-hashes.sh`.
+
+The source archive step takes a long time and needs the software sources in
+`os-sources/` (with network access on the first run). The script does not build
+the ISO: build it with `./build.sh pack`, copy it to `dist/` and
+`site/downloads/` (or run `tools/check-site-hashes.sh --fix`), then run
+`tools/release.sh`.
+
 ### Checks
 
 `tools/` holds these checks and helpers. Most of the checks boot an image in QEMU:
@@ -453,6 +476,8 @@ archive.
 | `tools/get-os-sources.ps1` | The same for Windows PowerShell. `distro.bat` runs it before it makes the archive. |
 | `tools/os-sources.tsv` | The list of the software source files: SHA-256, size, path in `os-sources/` and URL. It has 4468 files (1340 Debian source packages, 161 Darling archives and 8 other source archives). |
 | `tools/make-zubi-zip.py` | Builds `site/downloads/ZanOS-Zubi.zip` and its `.sha256` file from `zubi/`, and updates the Zubi hash and size on `site/download.html`. Run it after `zubi/build-zubi.sh` or a change to `zubi/README.txt`. |
+| `tools/release.sh` | Runs the release rebuild steps in order: Zubi ZIP, source archive, the automatic block in `CHANGES.md`, then `tools/check-site-hashes.sh`. |
+| `tools/check-sha256-paths.sh` | Checks that every tracked `.sha256` file under `site/downloads/`, `dist/` and `zubi/` names only its own file, with no build path. Runs in the GitHub Action. |
 
 ---
 

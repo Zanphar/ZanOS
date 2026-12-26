@@ -17,3 +17,5 @@ jobs:
         run: bash tools/check-site-hashes.sh --ci
       - name: Check the artifact block in CHANGES.md
         run: python3 tools/update-changes.py --check
+      - name: Check the .sha256 file names
+        run: bash tools/check-sha256-paths.sh
