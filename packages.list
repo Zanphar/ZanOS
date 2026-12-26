@@ -73,6 +73,10 @@ ufw
 # Security: Fail2Ban reads the journal, so it needs python3-systemd too.
 fail2ban
 python3-systemd
+# Antivirus: ClamAV scanner, the scan daemon and the virus database updater.
+clamav
+clamav-daemon
+clamav-freshclam
 # Windows support layer (Wine, 64-bit and 32-bit)
 wine
 wine64

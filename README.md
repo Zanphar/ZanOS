@@ -48,7 +48,7 @@ It has everything in it:
   ZanOS, save the old `/etc` and `/boot` in
   `/var/backups/zanos-repair-<date>` or `/var/backups/zanos-reinstall-<date>`,
   and write a line to `/var/log/zanos-installer.log`;
-- the corrected file permissions, the working **Server** app and **Fail2Ban**;
+- the corrected file permissions, the working **Server** app, **Fail2Ban** and **ClamAV** (antivirus, in both client and server modes);
 - the **Darling** layer, the Darwin code, so macOS command line programs run
   (`sw_vers` prints macOS 11.7.4). The two Mac apps with a window that were tried
   did not start; see the note below;

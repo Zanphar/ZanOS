@@ -1062,6 +1062,9 @@ EOS
   # Fail2Ban is not part of the server stack: it guards the sign-in in both
   # modes, so it starts at boot whatever the Server Setup mode is.
   systemctl --root="$CHROOT" enable fail2ban.service >/dev/null 2>&1 || true
+  # ClamAV is in both modes too: the scan daemon and the virus database
+  # updater start at boot in workstation mode and in server mode.
+  systemctl --root="$CHROOT" enable clamav-daemon.service clamav-freshclam.service >/dev/null 2>&1 || true
   # Server Setup shows the Fail2Ban state, and fail2ban-client needs root, so
   # this timer writes the state to a file that the window can read.
   systemctl --root="$CHROOT" enable zanos-fail2ban-status.timer >/dev/null 2>&1 || true
