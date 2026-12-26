@@ -19,3 +19,5 @@ jobs:
         run: python3 tools/update-changes.py --check
       - name: Check the .sha256 file names
         run: bash tools/check-sha256-paths.sh
+      - name: Check the version string and package list
+        run: python3 tools/check-version-packages.py

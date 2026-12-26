@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### CI check for the version string and the package list
+
+- Added `tools/check-version-packages.py` and a step in `.github/workflows/check-site-hashes.yml`. It reads the version from `overlay/etc/os-release` (`1.2`) and fails when that string is missing from the version files and docs: `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/zanos/welcome.html`, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html` and `CHANGES.md`.
+- It also fails when `README.md` does not name a package from `packages.list` as its own name. Added the section "Packages in the image" to `README.md` with all 118 packages and a note that ClamAV (`clamav`, `clamav-daemon`, `clamav-freshclam`) is the antivirus. Added a `tools/check-version-packages.py` row to the checks table in `README.md`.
+
 ### Source archive size on the pages and in the checks
 
 - Added the exact source archive size (9.68 GiB, 10,393,098,774 bytes) to the download page (`site/download.html`) and `README.md`, in place of "about 9.6 GiB".

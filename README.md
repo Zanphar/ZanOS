@@ -351,6 +351,135 @@ takes about 100 seconds; from a disk it is much shorter.
 
 ---
 
+## Packages in the image
+
+`packages.list` is the source of this list. The `rootfs` step of `build.sh`
+installs every package in it. ClamAV is the antivirus (`clamav`,
+`clamav-daemon` and `clamav-freshclam`). The full list is:
+
+```
+xfce4
+xfce4-whiskermenu-plugin
+xfce4-taskmanager
+xfce4-appmenu-plugin
+appmenu-gtk3-module
+appmenu-registrar
+libdbusmenu-glib4
+libdbusmenu-gtk3-4
+lightdm
+lightdm-gtk-greeter
+python3-gi
+gir1.2-gtk-3.0
+gir1.2-gdkpixbuf-2.0
+plank
+sassc
+git
+thunar-archive-plugin
+catfish
+recoll
+gnome-disk-utility
+file-roller
+polkitd
+pkexec
+sudo
+zenity
+network-manager-gnome
+fonts-inter
+fonts-noto-color-emoji
+plymouth
+plymouth-themes
+initramfs-tools
+live-boot
+firefox-esr
+thunderbird
+vlc
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+evince
+rhythmbox
+krita
+obs-studio
+build-essential
+cmake
+pkg-config
+gcc-mingw-w64-x86-64
+g++-mingw-w64-x86-64
+gcc-mingw-w64-i686
+g++-mingw-w64-i686
+apache2
+libapache2-mod-php
+php
+php-mysql
+mariadb-server
+mariadb-client
+pure-ftpd
+sendmail-bin
+sendmail-cf
+openssh-server
+bind9
+bind9utils
+ufw
+fail2ban
+python3-systemd
+clamav
+clamav-daemon
+clamav-freshclam
+wine
+wine64
+wine32:i386
+wine-binfmt
+fonts-wine
+winetricks
+cabextract
+steam-installer
+mesa-vulkan-drivers
+libglx-mesa0:i386
+mesa-vulkan-drivers:i386
+libgl1-mesa-dri:i386
+waydroid/trixie-backports
+cage
+lxc
+amd64-microcode
+intel-microcode
+firmware-linux
+firmware-linux-nonfree
+curl
+wget
+nano
+vim-tiny
+htop
+rsync
+unzip
+mc
+lynx
+net-tools
+qemu-system-x86
+qemu-system-gui
+qemu-utils
+ovmf
+swtpm
+swtpm-tools
+audacity
+ardour
+lmms
+mhwaveedit
+kdenlive
+openshot-qt
+shotcut
+flowblade
+pitivi
+geany
+codeblocks
+codelite
+qtcreator
+kdevelop
+emacs
+neovim
+```
+
+---
+
 ## The project folders
 
 | Path | What is in it |
@@ -483,6 +612,7 @@ the ISO: build it with `./build.sh pack`, copy it to `dist/` and
 | `tools/make-zubi-zip.py` | Builds `site/downloads/ZanOS-Zubi.zip` and its `.sha256` file from `zubi/`, and updates the Zubi hash and size on `site/download.html`. Run it after `zubi/build-zubi.sh` or a change to `zubi/README.txt`. |
 | `tools/release.sh` | Runs the release rebuild steps in order: Zubi ZIP, source archive, the automatic block in `CHANGES.md`, then `tools/check-site-hashes.sh`. |
 | `tools/check-sha256-paths.sh` | Checks that every tracked `.sha256` file under `site/downloads/`, `dist/` and `zubi/` names only its own file, with no build path. Runs in the GitHub Action. |
+| `tools/check-version-packages.py` | Checks that the version string from `overlay/etc/os-release` (`1.2`) is in the version files and docs (`os-release`, `lsb-release`, installer branding, `zanos.1`, welcome page, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html`, `CHANGES.md`), and that `README.md` names every package in `packages.list`. Runs in the GitHub Action. |
 
 ---
 
