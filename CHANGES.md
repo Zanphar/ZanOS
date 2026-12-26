@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive size on the pages and in the checks
+
+- Added the exact source archive size (9.68 GiB, 10,393,098,774 bytes) to the download page (`site/download.html`) and `README.md`, in place of "about 9.6 GiB".
+- `tools/update-changes.py` now records the source archive size in the automatic block of `CHANGES.md`. `tools/update-changes.py --check` fails when the block size does not match the archive file, or when the block has no size. `tools/check-site-hashes.sh` fails when the download page or `README.md` size does not match the block (also in `--ci` mode without the archive file).
+
 ### Source archive rebuilt with the release link
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash tools/release.sh`, so the archive holds the current `README.md` and `site/download.html` with the GitHub release link. New source archive: 10,393,098,774 bytes (9.68 GiB); its SHA-256 `bc8ef1ed1541d9f7829b2e1fb07405cd6e89c1a077202f3b9278718232ac9a75` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash on `site/download.html` and in the GitHub release notes. `tools/check-site-hashes.sh` reports OK. The Zubi ZIP did not change (SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`).
@@ -454,7 +459,7 @@ completed changes and gives the rules for future changes and updates.
 - **Current artifacts (automatic).**
   - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,921,035 bytes (2853 KB), SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`; its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,393,098,774 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

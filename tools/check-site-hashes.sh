@@ -215,6 +215,41 @@ check_tracked() {
       fi
     done
   fi
+
+  # The source archive size comes from the same automatic block in CHANGES.md.
+  local src_line src_bytes_fmt src_gib
+  src_line=$(sed -n '/<!-- artifacts:start -->/,/<!-- artifacts:end -->/p' "$HERE/CHANGES.md" 2>/dev/null \
+    | grep -m 1 'Source archive:.*bytes')
+  src_bytes_fmt=$(printf '%s\n' "$src_line" | grep -oE '[0-9,]+ bytes' | head -n 1 | awk '{print $1}')
+  src_gib=$(printf '%s\n' "$src_line" | grep -oE '[0-9]+\.[0-9]+ GiB' | head -n 1 | awk '{print $1}')
+  if [ -z "$src_bytes_fmt" ] || [ -z "$src_gib" ]; then
+    echo "MISSING  source archive size in the CHANGES.md artifacts block"
+    fail=1
+  else
+    # site/download.html: the source card shows the size in GiB and bytes, and
+    # the description shows both numbers.
+    if [ -f "$HERE/site/download.html" ]; then
+      if grep -qF "$src_gib GiB &middot; $src_bytes_fmt bytes" "$HERE/site/download.html" \
+         && grep -qF "The archive is $src_gib GiB ($src_bytes_fmt bytes)" "$HERE/site/download.html"; then
+        echo "OK       download page source archive size"
+      else
+        echo "STALE    download page source archive size"
+        echo "         expected: $src_gib GiB ($src_bytes_fmt bytes)"
+        fail=1
+      fi
+    fi
+
+    # README.md: the source archive section shows the size in GiB and bytes.
+    if [ -f "$HERE/README.md" ]; then
+      if grep -qF "The archive is $src_gib GiB ($src_bytes_fmt bytes)" "$HERE/README.md"; then
+        echo "OK       README.md source archive size"
+      else
+        echo "STALE    README.md source archive size"
+        echo "         expected: $src_gib GiB ($src_bytes_fmt bytes)"
+        fail=1
+      fi
+    fi
+  fi
 }
 
 if [ "$MODE" = "--fix" ]; then

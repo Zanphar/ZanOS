@@ -14,6 +14,7 @@ Run it by hand after you copy a new ISO into dist/:
 import datetime
 import hashlib
 import os
+import re
 import stat
 import sys
 
@@ -86,8 +87,10 @@ def build_block():
     ssum = spath + ".sha256"
     if os.path.isfile(spath):
         if read_hash(ssum):
-            lines.append("  - Source archive: `%s`; its SHA-256 is in "
-                         "`site/downloads/%s.sha256`." % (SRC, SRC))
+            size = os.path.getsize(spath)
+            lines.append("  - Source archive: `%s`, %s bytes (%s); its SHA-256 is in "
+                         "`site/downloads/%s.sha256`." %
+                         (SRC, format(size, ","), human_size(size), SRC))
         else:
             lines.append("  - Source archive: `%s`; its `.sha256` file is missing." % SRC)
     else:
@@ -186,6 +189,14 @@ def check_changes():
         elif not hash_in_block and os.path.basename(hash_files[0]) not in line:
             problems.append("%s: the block does not name %s" %
                             (label, os.path.basename(hash_files[0])))
+        if not hash_in_block:
+            # The source archive hash is not in the block, but its size is.
+            if not re.search(r", [0-9,]+ bytes \(", line):
+                problems.append("%s: the block does not record the size" % label)
+            elif os.path.isfile(path):
+                size = os.path.getsize(path)
+                if format(size, ",") + " bytes" not in line:
+                    problems.append("%s: the block size does not match the file" % label)
         if hash_in_block and os.path.isfile(path):
             size = os.path.getsize(path)
             if format(size, ",") + " bytes" not in line:
