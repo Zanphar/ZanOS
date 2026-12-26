@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Check the automatic block in CHANGES.md
+
+- Added a `--check` mode to `tools/update-changes.py`. It fails with exit 1 when the automatic artifacts block in `CHANGES.md` is missing or out of date. It compares the ISO and Zubi hashes in the block with their `.sha256` files and checks that the source line names its `.sha256` file, so it works in CI without the large files; when an artifact file is present, it also checks the size and the ISO build date. Added the step `python3 tools/update-changes.py --check` to `.github/workflows/check-site-hashes.yml`, so a stale block fails the workflow.
+
 ### GitHub Action uses the current checkout version
 
 - Updated `.github/workflows/check-site-hashes.yml` from `actions/checkout@v4` to `actions/checkout@v7`, the current release. GitHub Actions showed a warning that Node.js 20 is deprecated for `actions/checkout@v4`. The workflow runs the same hash check as before.

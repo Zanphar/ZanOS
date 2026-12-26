@@ -15,6 +15,7 @@ import datetime
 import hashlib
 import os
 import stat
+import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHANGES = os.path.join(HERE, "CHANGES.md")
@@ -128,7 +129,85 @@ def update_changes():
     return True
 
 
+def find_block(text):
+    """Return the automatic block text, or '' when it is missing."""
+    start = text.find(START)
+    end = text.find(END)
+    if start == -1 or end == -1 or end < start:
+        return ""
+    return text[start:end + len(END)]
+
+
+def check_changes():
+    """Check that the automatic block matches the hash files and any files present.
+
+    It works without the large artifacts (as in CI): the hashes come from the
+    .sha256 files in git. When an artifact file is there, its size and ISO
+    build date must match the block too. Return the list of problems.
+    """
+    if not os.path.isfile(CHANGES):
+        return ["CHANGES.md is missing"]
+    with open(CHANGES, "r", encoding="utf-8") as f:
+        text = f.read()
+    block = find_block(text)
+    if not block:
+        return ["the automatic block (%s ... %s) is missing" % (START, END)]
+    # The source archive contains its own .sha256 file, so its hash is not in
+    # the block; the block only names the hash file (see the rules in CHANGES.md).
+    items = [
+        ("ZanOS ISO", os.path.join(DIST, ISO),
+         [os.path.join(DIST, ISO + ".sha256"),
+          os.path.join(DOWN, ISO + ".sha256")], True),
+        ("Zubi package", os.path.join(DOWN, ZIP),
+         [os.path.join(DOWN, ZIP + ".sha256")], True),
+        ("Source archive", os.path.join(DOWN, SRC),
+         [os.path.join(DOWN, SRC + ".sha256")], False),
+    ]
+    problems = []
+    for label, path, hash_files, hash_in_block in items:
+        line = ""
+        for candidate in block.splitlines():
+            if candidate.strip().startswith("- " + label + ":"):
+                line = candidate.strip()
+                break
+        if not line:
+            problems.append("%s: no line in the automatic block" % label)
+            continue
+        sha = ""
+        for hf in hash_files:
+            sha = read_hash(hf)
+            if sha:
+                break
+        if not sha:
+            problems.append("%s: the .sha256 file is missing or empty" % label)
+        elif hash_in_block and sha not in line:
+            problems.append("%s: the block hash does not match %s" %
+                            (label, os.path.basename(hash_files[0])))
+        elif not hash_in_block and os.path.basename(hash_files[0]) not in line:
+            problems.append("%s: the block does not name %s" %
+                            (label, os.path.basename(hash_files[0])))
+        if hash_in_block and os.path.isfile(path):
+            size = os.path.getsize(path)
+            if format(size, ",") + " bytes" not in line:
+                problems.append("%s: the block size does not match the file" % label)
+            if label == "ZanOS ISO":
+                when = datetime.datetime.fromtimestamp(os.path.getmtime(path))
+                if "built " + when.strftime("%d %b %Y") not in line:
+                    problems.append("%s: the block build date does not match the file" % label)
+    return problems
+
+
 def main():
+    if "--check" in sys.argv[1:]:
+        problems = check_changes()
+        if problems:
+            for p in problems:
+                print("STALE    " + p)
+            print("The automatic block in CHANGES.md is out of date; "
+                  "run tools/update-changes.py.")
+            sys.exit(1)
+        print("OK       CHANGES.md automatic block")
+        return
     if update_changes():
         print("Updated CHANGES.md (automatic artifact status).")
     else:
