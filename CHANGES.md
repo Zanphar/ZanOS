@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### GitHub Action uses the current checkout version
+
+- Updated `.github/workflows/check-site-hashes.yml` from `actions/checkout@v4` to `actions/checkout@v7`, the current release. GitHub Actions showed a warning that Node.js 20 is deprecated for `actions/checkout@v4`. The workflow runs the same hash check as before.
+
 ### Source archive rebuilt with the latest files
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh` so the archive holds the current `build.sh`, `packages.list`, `README.md`, `CHANGES.md`, download and index pages, and hash check script. New source archive: 10,389,933,168 bytes (9.68 GiB); its SHA-256 `7d552560888e8f296fa6846e0b43bdca460eac72a79f55dcab34bf597c743385` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. `distro.sh` updated the hash on `site/download.html`. `tools/check-site-hashes.sh` reports OK.
