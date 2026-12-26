@@ -90,6 +90,11 @@ It has everything in it:
 
 ## Check a download before you use it
 
+The [ZanOS 1.2 GitHub release](https://github.com/ZanPhar/ZanOS/releases/tag/v1.2)
+has the Zubi package and the SHA-256 hash files. The ISO and the source archive are
+larger than the 2 GiB limit for GitHub release files, so they are on the download
+page (`site/download.html` and `site/downloads/`).
+
 Run this in the folder that holds the image:
 
 ```

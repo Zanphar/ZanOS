@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### GitHub release link on the download page and README.md
+
+- Added a link to the ZanOS 1.2 GitHub release (`https://github.com/ZanPhar/ZanOS/releases/tag/v1.2`) on `site/download.html` and in `README.md`. The page and README note that the release has the Zubi package and the hash files, while the ISO and the source archive are larger than the 2 GiB limit for GitHub release files and stay on the download page.
+
 ### Check the .sha256 file names in CI
 
 - Added `tools/check-sha256-paths.sh`, which fails when a tracked `.sha256` file under `site/downloads/`, `dist/` or `zubi/` does not name only its own file. Every line must be `<hash>  <file>`, with no `/`, `\` or drive letter in the name. The build host writes the absolute build path into its `.sha256` file, so a copy from the build tree can carry that path into the site or the repo. Added the step `bash tools/check-sha256-paths.sh` to `.github/workflows/check-site-hashes.yml`, so a bad `.sha256` file fails the workflow. Updated the scripts table in `README.md`. `bash tools/check-sha256-paths.sh` reports OK on the current files.
