@@ -173,7 +173,7 @@ Notes:
   again. The **Upgrade ZanOS** desktop app on a newer live image does not list
   Zubi installs (it looks at disk partitions); use System Upgrade instead.
 - To remove ZanOS, run `Uninstall-ZanOS.exe` or use **Settings > Apps > ZanOS
-  1.1 (inside Windows)**, then click Remove. It removes the recorded boot entry
+  1.2 (inside Windows)**, then click Remove. It removes the recorded boot entry
   and any extra ZanOS boot entries, the boot loader and `C:\ZanOS` with all
   files in it.
 - `Install-ZanOS.exe --dry-run --iso <iso>` checks the steps without changes.

@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### README removal note says version 1.2
+
+- `README.md`: the Zubi removal note in "Install inside Windows" said **Settings > Apps > ZanOS 1.1 (inside Windows)**. It now says **ZanOS 1.2 (inside Windows)**, the name the rebuilt `Uninstall-ZanOS.exe` writes when it registers the program. A search of the project for other `1.1` version text found none outside license names in `LICENSE.md`, IP addresses and old entries in this change log.
+
 ### Login screen user picture
 
 - `build.sh`: the login window showed the Debian swirl because the `desktop-base` package installs `/etc/skel/.face` (SVG) and `.face.icon`, and the build copied that skeleton to `/home/zanos`. The build now removes both old files and installs `assets/zanos-logo.png` as `.face` and `.face.icon` in `/etc/skel` and `/home/zanos`, so the live account and new accounts show the ZanOS logo.
