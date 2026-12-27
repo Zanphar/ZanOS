@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Zubi README sizes and file list
+
+- `zubi/README.txt`: the ISO size said 5.7 GiB; it now says 6.87 GiB (7,377,076,224 bytes), the size of the current image. The copy step said about 5.2 GB; the system image `filesystem.squashfs` is 6,278,033,408 bytes (about 5.85 GiB), so it now says about 6.3 GB. Added `Resize-ZanOS.exe` and `boot\wubildr-bootstrap.cfg` to the "Files in this folder" list, which left them out, and fixed the indentation of the `boot\sbat.csv` line. Checked the rest: the 1.2 names and the other numbers (20 GB free, 24 GB default disk, 2 BitLocker restarts, 48-digit key, password 1, GRUB 2.14) are current.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` with `tools/make-zubi-zip.py`: 2,921,124 bytes (2.8 MB), SHA-256 `0354127895ec184bb20f0bc64207fb38fe394d0791b772a997359a0c89fb2e72`. Updated the hash and size on `site/download.html`, the Zubi asset on the GitHub release, and the automatic block in `CHANGES.md`.
+
 ### Upgrade ZanOS says when it finds a Zubi install
 
 - Decision: Zubi installs (ZanOS inside Windows) stay out of the Upgrade ZanOS list. They live in one disk image file on the NTFS disk (`C:\ZanOS\disks\root.disk`), not on a disk partition, so the partition copy in `zanos-image-upgrade-apply` does not apply. Package and kernel updates on Zubi use **System Upgrade** inside that ZanOS.
@@ -572,7 +577,7 @@ completed changes and gives the rules for future changes and updates.
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
   - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,066 bytes (2853 KB), SHA-256 `9d56897daff7516a2fb3980966e1e9dab89eae96f1b5c281466ef9f478bd24e0`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,124 bytes (2853 KB), SHA-256 `0354127895ec184bb20f0bc64207fb38fe394d0791b772a997359a0c89fb2e72`.
   - Source archive: `ZanOS-1.2-source.tar.gz`, 10,412,232,305 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 

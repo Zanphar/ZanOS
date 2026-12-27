@@ -15,7 +15,7 @@ Install-ZanOS.exe from there. You do not need to unpack the ZIP.
 What you need
 -------------
 - Windows 10 or 11 on a 64-bit PC, with BIOS or UEFI start.
-- The ZanOS 1.2 Workstation & Server Edition ISO file (5.7 GiB).
+- The ZanOS 1.2 Workstation & Server Edition ISO file (6.87 GiB, 7,377,076,224 bytes).
 - 20 GB or more free space on the Windows drive (C:). The default ZanOS disk
   is 24 GB. You can pick 20 GB or more. The installer needs the disk size plus
   1 GB free while it copies.
@@ -48,7 +48,7 @@ Install
 5. On the ZanOS files page, Zubi shows the ZanOS disc or the ZanOS ISO file
    it found. Click Browse for ISO... to pick another file, then click
    Install.
-6. Wait while the installer copies the ISO files (about 5.2 GB) to
+6. Wait while the installer copies the ISO files (about 6.3 GB) to
    C:\ZanOS\install. Then it adds the boot entry. On the last page, click
    Restart now, or click Close and restart the computer yourself later.
 7. The first ZanOS start shows "ZanOS Zubi" messages. ZanOS makes
@@ -203,15 +203,17 @@ Files in this folder
 --------------------
   Install-ZanOS.exe            Installer program (C++, static).
   Uninstall-ZanOS.exe          Uninstaller program (C++, static).
+  Resize-ZanOS.exe             Grows the ZanOS disk file after install (C++, static).
   boot\wubildr                 BIOS boot core (GRUB 2).
   boot\wubildr.mbr             BIOS MBR helper (ntldr-img from WubiUEFI).
   boot\wubildr.cfg             Boot menu script found in the cores.
+  boot\wubildr-bootstrap.cfg   Extra boot menu script for the BIOS core.
   boot\shimx64.efi             Debian Secure Boot shim (Microsoft-signed); it
                                trusts the Debian CA and the enrolled MOK.
   boot\mmx64.efi               Debian MokManager, used to enrol the Machine Owner Key.
   boot\grubx64.efi             UEFI boot core (GRUB 2, signed with the ZanOS MOK).
   boot\MOK.cer                 ZanOS Machine Owner Key certificate for MokManager.
-    boot\sbat.csv               SBAT metadata used when grubx64.efi is built.
+  boot\sbat.csv                SBAT metadata used when grubx64.efi is built.
   boot\grub-2.14-ntfs-lockdown.patch
                                Patch for GRUB 2.14 used to build grubx64.efi:
                                GRUB reads NTFS with Secure Boot on.
