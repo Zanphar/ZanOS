@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### CI checks script syntax
+
+- `.github/workflows/check-site-hashes.yml`: added two steps before the hash check. **Check the shell script syntax** runs `bash -n` on the root `*.sh`, `tools/*.sh`, `zanbar/*.sh`, `zubi/*.sh` and the shell scripts in `overlay/usr/local/bin/` (scripts whose first line names Python go to `py_compile` instead). **Check the Python script syntax** runs `python3 -m py_compile` on `tools/*.py`, `assets/*.py` and the root `*.py` helpers. A syntax error now fails the workflow in seconds instead of after a long ISO or source rebuild. Ran the same commands locally: all scripts pass.
+
 ### Tidy project root
 
 - Removed old one-off scripts from the project root that nothing uses: `sq.sh`, `sq2.sh` to `sq7.sh`, `sqlevel15.sh`, `fix.sh`, `fix2.sh`, `inspect.sh`, `inspect2.sh` and `tmp-darling-deps.sh`. They pointed at the old `/home/zanphar/ZanOS` and `/root/zanos-build` paths. Removed the stray test screenshots `shot-dl-final.png`, `shot-ed-final.png` and `shot-ed-final2.png` from the root (the source archive already left out `shot-*.png`; they only lived in git). No file in the project refers to them; `tools/` files and the build scripts (`build.sh`, `distro.sh`, `distro.bat`, `tools/*.sh`) stay.
