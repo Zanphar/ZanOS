@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### CharlieWARE link in README.md uses valid Markdown
+
+- Fixed the CharlieWARE SOFTWARE link in `README.md` from `(text)[url]` to `[text](url)`, so it renders as a link.
+
 ### Source archive rebuilt with the Resize-ZanOS changes
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the fixed `zubi/src/zanos-zubi.cpp`, the rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe`, the updated `build.sh`, `zubi/README.txt`, `README.md`, `site/docs.html`, `site/download.html`, `site/index.html`, the new `zubi/iso.sha256` and this change log. The new source archive size is 10,391,569,599 bytes (9.68 GiB); its SHA-256 `2ed1136c5113994484928ea0eed826232ee831233059bdc7b305ed8f0ba6870c` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256` (the archive cannot hold its own final hash). Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
