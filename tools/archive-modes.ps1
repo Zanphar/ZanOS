@@ -85,7 +85,7 @@ try {
       $prefix = $hi.GetString($header, 345, 155).TrimEnd($nulls)
       $path = $name
       if ($prefix.Length -gt 0) { $path = $prefix + '/' + $name }
-      $base = $path -replace '^ZanOS-1\.1-source/', ''
+      $base = $path -replace '^ZanOS-1\.\d+-source/', ''
       $mode = '0000644'
       if ($tfv -eq 53 -or $exec.ContainsKey($base)) { $mode = '0000755' }
       [Array]::Copy([Text.Encoding]::ASCII.GetBytes($mode + [char]0), 0, $header, 100, 8)

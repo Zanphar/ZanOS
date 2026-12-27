@@ -1,0 +1,104 @@
+/*
+ * ZanOS look for Calamares: dark background, the ZanOS purple accent and
+ * light text. The images and the sidebar colors come from branding.desc.
+ */
+
+#mainApp {
+    background-color: #10111c;
+    color: #f2f4f8;
+}
+
+/* Child widgets that the rules below do not name (for example the partition
+   choice panel and its container) get the dark background and light text. */
+#mainApp QWidget {
+    background-color: #10111c;
+    color: #f2f4f8;
+}
+
+#sidebarApp {
+    background-color: #171a26;
+}
+
+#mainApp QLabel,
+#sidebarApp QLabel {
+    color: #f2f4f8;
+}
+
+#mainApp QCheckBox,
+#mainApp QRadioButton {
+    background-color: transparent;
+    color: #f2f4f8;
+}
+
+#mainApp QCheckBox:disabled,
+#mainApp QRadioButton:disabled {
+    color: #8d94a6;
+}
+
+/* Calamares paints the partition labels in hard-coded black and gray, so
+   this strip keeps a light background behind them. */
+#mainApp PartitionLabelsView,
+#mainApp PartitionBarsView {
+    background-color: #f2f4f8;
+    border-radius: 4px;
+}
+
+#mainApp QLineEdit,
+#mainApp QComboBox,
+#mainApp QSpinBox,
+#mainApp QDoubleSpinBox,
+#mainApp QTextEdit,
+#mainApp QPlainTextEdit,
+#mainApp QListView,
+#mainApp QTreeView,
+#mainApp QTableView {
+    background-color: #1d2030;
+    color: #f2f4f8;
+    border: 1px solid #343852;
+    border-radius: 6px;
+    padding: 4px 6px;
+    selection-background-color: #7b52d3;
+    selection-color: #ffffff;
+}
+
+#mainApp QPushButton {
+    background-color: #7b52d3;
+    color: #ffffff;
+    border: 1px solid #8f66e6;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-weight: 600;
+}
+
+#mainApp QPushButton:hover {
+    background-color: #8a60e0;
+}
+
+#mainApp QPushButton:disabled {
+    background-color: #2a2d42;
+    color: #8d94a6;
+    border-color: #343852;
+}
+
+#mainApp QProgressBar {
+    background-color: #1d2030;
+    color: #f2f4f8;
+    border: 1px solid #343852;
+    border-radius: 5px;
+    text-align: center;
+}
+
+#mainApp QProgressBar::chunk {
+    background-color: #7b52d3;
+    border-radius: 4px;
+}
+
+#mainApp QTabWidget::pane,
+#mainApp QGroupBox {
+    border: 1px solid #343852;
+    border-radius: 8px;
+}
+
+#mainApp QGroupBox::title {
+    color: #b8b3c9;
+}

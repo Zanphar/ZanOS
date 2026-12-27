@@ -5,6 +5,7 @@
 # Install starts the Calamares installer through zanos-installer-calamares.
 # Repair and Reinstall use zanos-installer-apply, which runs as root through
 # pkexec. On the live system the account zanos can start it without a password.
+import os
 import subprocess
 import sys
 import threading
@@ -156,6 +157,15 @@ class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="ZanOS Installer")
         self.set_name("zis")
+        for icon_path in (
+                "/usr/share/icons/hicolor/256x256/apps/zanos-installer.png",
+                "/usr/share/zanos/zanos-logo.png"):
+            if os.path.exists(icon_path):
+                try:
+                    self.set_icon_from_file(icon_path)
+                    break
+                except Exception:
+                    pass
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_border_width(16)
         self.set_default_size(760, 640)
@@ -183,6 +193,14 @@ class Window(Gtk.Window):
 
         # -- header -------------------------------------------------------
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        logo_path = "/usr/share/zanos/zanos-logo.png"
+        if os.path.exists(logo_path):
+            try:
+                logo = Gtk.Image.new_from_file(logo_path)
+                logo.set_pixel_size(64)
+                header.pack_start(logo, False, False, 0)
+            except Exception:
+                pass
         titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title = Gtk.Label(label="ZanOS Installer", xalign=0)
         title.get_style_context().add_class("zis-title")

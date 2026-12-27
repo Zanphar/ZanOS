@@ -28,6 +28,60 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Login screen user picture
+
+- `build.sh`: the login window showed the Debian swirl because the `desktop-base` package installs `/etc/skel/.face` (SVG) and `.face.icon`, and the build copied that skeleton to `/home/zanos`. The build now removes both old files and installs `assets/zanos-logo.png` as `.face` and `.face.icon` in `/etc/skel` and `/home/zanos`, so the live account and new accounts show the ZanOS logo.
+- Replaced `shots/login-window.png` with a screenshot of the login window from the rebuilt ISO; it shows the ZanOS logo.
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` with `./build.sh rootfs` and `./build.sh pack`, so the ISO holds the ZanOS logo as the login picture. New ISO: 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `f984f0e4a1f261d577f6aeaf98e57f37736777b8d6c3d91e8d39eb43097ebafd`. Copied it to `dist/` and `site/downloads/` (both hashes match); updated the `.iso.sha256` files, `zubi/iso.sha256`, `README.md`, `site/download.html` and the release notes. Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256`: 2,921,044 bytes (2.8 MB), SHA-256 `f9be536160c2fcd81e93341bb9ececead5c978ade0b62547e586cfbde3279578`.
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the `build.sh` change, the new `shots/login-window.png`, this change log and the updated docs. New source archive: 10,397,787,272 bytes (9.68 GiB); its SHA-256 `daa1490dbcd4692970eda01d1e4d16e8635e8f596978f50f24ab4a74e81215e7` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
+
+### Calamares installer look fixes
+
+- `overlay/etc/calamares/branding/zanos/stylesheet.qss`: fixed unreadable text found in a VM check of the new ISO. Unnamed child widgets now get the dark background and light text. Checkboxes and radio buttons use light text, with a readable gray for disabled items. Calamares draws the partition preview labels in hard-coded black and gray, so the partition bars and labels now sit on a light rounded strip (`PartitionLabelsView`, `PartitionBarsView`).
+- Booted the rebuilt ISO in QEMU and walked through Welcome, Location, Keyboard, Partitions, Users, Summary and About. The windows show the ZanOS 1.2 (Northern Lights) name, the dark background, the purple accent and the ZanOS logo, with no Debian text. Saved screenshots in `shots/installer-*.png`.
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` with `./build.sh rootfs` and `./build.sh pack`, so the ISO holds the fixed stylesheet. New ISO: 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `b2b2890e44fac6f5dbc58a83558005c6c8daede1e80cb11d28e5151fee54dc7f`. Copied it to `dist/` and `site/downloads/` (both hashes match); updated the `.iso.sha256` files, `zubi/iso.sha256`, `README.md`, `site/download.html` and the release notes. Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256`: 2,921,045 bytes (2.8 MB), SHA-256 `101e94ecee5ab142a0452efeb0d8944c8858f081d95748d0018108870a7d87d5`.
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the fixed stylesheet, the new screenshots in `shots/installer-*.png`, this change log and the updated docs. New source archive: 10,397,787,272 bytes (9.68 GiB); its SHA-256 `daa1490dbcd4692970eda01d1e4d16e8635e8f596978f50f24ab4a74e81215e7` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
+
+### Compiz desktop effects
+
+- Added Compiz to `packages.list`: `compiz` (core, main plugins, GTK window decorator and CompizConfig Settings Manager) and `compiz-plugins-extra`. The packages come from Debian 13 main (2:0.8.18-8). The menu and App Drawer now show **CompizConfig Settings Manager** and **Compiz Start**. Documented it in `README.md` and `site/docs.html` (the README package list follows `packages.list`).
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` on the WSL Ubuntu build host with `./build.sh rootfs` and `./build.sh pack`, so the ISO holds Compiz, its plugins and the CompizConfig Settings Manager. New ISO: 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `4d16184058728e6f67d9aa95b8bbb6da5d1a6000b233934a444cda7f267e6736`. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html` and `README.md`; rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256` (2,921,046 bytes, SHA-256 `dbf4d87e54103aa0fb43d87a4d9f6830ffa398b46199329512433abba440d922`).
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the new `packages.list`, this change log and the updated docs. New source archive: 10,397,787,272 bytes (9.68 GiB); its SHA-256 `daa1490dbcd4692970eda01d1e4d16e8635e8f596978f50f24ab4a74e81215e7` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
+
+### Installer uses the ZanOS look and no Debian text
+
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` on the WSL Ubuntu build host with `./build.sh rootfs` and `./build.sh pack`, so the ISO holds the new installer brand, icons and ZanOS identity text. New ISO: 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `4d16184058728e6f67d9aa95b8bbb6da5d1a6000b233934a444cda7f267e6736`. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html` and `README.md`; rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256`.
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the new installer brand (`stylesheet.qss`, colors), the ZanOS installer icon, the identity files and this change log. New source archive: 10,397,787,272 bytes (9.68 GiB); its SHA-256 `daa1490dbcd4692970eda01d1e4d16e8635e8f596978f50f24ab4a74e81215e7` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
+
+- Calamares brand `overlay/etc/calamares/branding/zanos`: new `stylesheet.qss` with the ZanOS dark background, light text and purple accent `#7b52d3`; `branding.desc` sidebar colors now use `#171a26`, `#f2f4f8` and the purple accent instead of the old blue.
+- `overlay/usr/share/applications/zanos-install.desktop`: the installer icon is `zanos-installer` instead of `calamares`. `build.sh` installs `assets/zanos-logo.png` as `/usr/share/icons/hicolor/256x256/apps/zanos-installer.png` and `/usr/share/pixmaps/zanos-installer.png`, and removes the remaining Debian installer files: `calamares.desktop.orig`, `add-calamares-desktop-icon` and `96_calamares-settings-debian.gschema.override` (along with the old Debian brand folder and desktop entry).
+- `overlay/usr/local/bin/zanos-installer`: the window now shows the ZanOS logo in the header and uses it as the window icon.
+- Live and installed system identity: `build.sh` now writes `/etc/issue.net` and `/etc/motd` with ZanOS 1.2 text (they said "Debian GNU/Linux 13"), and writes `/etc/dpkg/origins/zanos` (with `Parent: Debian`) as the default dpkg vendor. Removed the leftover `UBUNTU_CODENAME=bookworm` line from `overlay/etc/os-release`. Reworded a comment in `overlay/etc/calamares/modules/users.conf`.
+
+### Zubi programs show version 1.2
+
+- Rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe` with `bash zubi/build-zubi.sh`. The old programs came from 23 Dec 2026, before the version bump, and their text still said "ZanOS 1.1". The source `zubi/src/zanos-zubi.cpp` already said 1.2. The new programs say "ZanOS 1.2" and `1.2` everywhere. Rebuilt `site/downloads/ZanOS-Zubi.zip` from the new programs, with its `.sha256` file and the hash on `site/download.html`. After the ISO rebuild the ZIP also has the new `iso.sha256`; its final size is 2,921,046 bytes (2.8 MB) and its final SHA-256 is `dbf4d87e54103aa0fb43d87a4d9f6830ffa398b46199329512433abba440d922`. Rebuilt the ZIP again after the second ISO rebuild, so `iso.sha256` matches that ISO.
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` on the WSL Ubuntu build host with `./build.sh rootfs` and `./build.sh pack`, so the ISO holds the 1.2 Zubi programs in `/zubi` and the top bar fix. New ISO: 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `4d16184058728e6f67d9aa95b8bbb6da5d1a6000b233934a444cda7f267e6736` (was `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af`). Copied the ISO to `dist/` and `site/downloads/`; updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html` and `README.md`; rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256`.
+
+### Boot menu shows version 1.2
+
+- Fixed the ISO boot menu titles. `build.sh` rewrote old `ZanOS 1.0` titles but not `ZanOS 1.1` titles that stayed in the reused build tree, so the boot menus still said "ZanOS 1.1". Added `-e 's/ZanOS 1\.1/ZanOS 1.2/g'` to the title rewrite in `write_iso()`. Also changed `tools/archive-modes.ps1` to accept `ZanOS-1.<digit>-source/` paths instead of only `ZanOS-1.1-source/`.
+
+### Source archive holds version 1.2 files
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the new Zubi programs, `zubi/iso.sha256`, the 1.2 pictures and the current docs. New source archive: 10,397,787,272 bytes (9.68 GiB); its SHA-256 `daa1490dbcd4692970eda01d1e4d16e8635e8f596978f50f24ab4a74e81215e7` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
+
+### Pictures on the web site show version 1.2
+
+- Replaced the old version text in the pictures: `site/img/boot.jpg` showed "ZanOS 1.0" and `site/img/zubi.png` showed "ZanOS 1.1". `site/img/boot.jpg` now comes from `assets/boot-splash.png` and `site/img/zubi.png` from `assets/installer-welcome.png`, both version 1.2. Also redrew `shots/boot-splash.png` from `assets/boot-splash.png` (it showed 1.0), and replaced `shots/boot-menu.png` with a picture of the boot menu from the new 1.2 ISO (it showed 1.0).
+
+### Top bar readable in dark, light and automatic themes
+
+- Added `overlay/etc/skel/.config/gtk-3.0/gtk.css`. The rules apply to the Xfce panel only (`.xfce4-panel`): dark background `rgba(18, 18, 28, 0.96)`, light text `#ffffff`, a light bottom border and hover/checked marks with light text. Before, the bar had a fixed dark background while its text color came from the GTK theme, so dark text sat on the dark bar in a light theme. Other programs still use the theme you pick. New accounts and the live account get the file from `/etc/skel` in the image.
+- `overlay/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml`: raised the panel opacity from 92% to 96% (`background-alpha` 235 to 245, `background-rgba` alpha 0.92 to 0.96).
+- ZanBar package: added the same `gtk.css` to `zanbar/files/.config/gtk-3.0/gtk.css`, same opacity in `zanbar/files/.../xfce4-panel.xml`, and `zanbar/install.sh` now copies the file (a user's own `gtk.css` is kept as `gtk.css.before-zanbar`). Updated `zanbar/README.txt`. Rebuilt `site/downloads/ZanBar.zip`: 9,490 bytes (9 KB), SHA-256 `ca19014f0a86d961e8c5cac6827b3331f9f45828b1aafeb57e30894078b56125`, with its `.sha256` file and the hash and size on `site/download.html`.
+- Documented the top bar colors in `README.md` and `site/docs.html`. The ISO itself is not rebuilt; run `./build.sh rootfs` and `pack` to put the new files in the image.
+
 ### Source archive rebuilt with the package list and checks
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz`, so the archive holds the current `README.md` with the section "Packages in the image" and the new checks (`tools/check-version-packages.py`, updated `tools/check-site-hashes.sh` and `tools/update-changes.py`). New source archive: 10,393,293,576 bytes (9.68 GiB); its SHA-256 `0b6979f1d68910804f06c11752213dd7f6c4b578242fdc0ea61a4fc8cd632ed4` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, the hash and size in the GitHub release notes, and the automatic block in `CHANGES.md`.
@@ -472,9 +526,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,035 bytes (2853 KB), SHA-256 `b8dbd8429f0a2cf837ec2ec277b85a854da259e0bd6a493af2dc9ef8a4fdb0ea`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,393,293,576 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `f984f0e4a1f261d577f6aeaf98e57f37736777b8d6c3d91e8d39eb43097ebafd`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,044 bytes (2853 KB), SHA-256 `f9be536160c2fcd81e93341bb9ececead5c978ade0b62547e586cfbde3279578`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,397,787,272 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

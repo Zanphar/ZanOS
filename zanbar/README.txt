@@ -11,6 +11,10 @@ What is in this package
 
   .config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
       The panel layout, size, look and plugin order.
+  .config/gtk-3.0/gtk.css
+      Panel colors only: a dark bar with light text, borders and hover
+      marks. The bar stays readable with a dark theme, a light theme or
+      automatic colors. Other programs keep your theme.
   usr/local/bin/zanos-drawer
       The App Drawer program (Python 3, GTK 3).
   .local/share/applications/zanos-drawer.desktop
@@ -54,3 +58,7 @@ Notes
     dialogs are left out.
   - This is the ZanOS top bar. It is not a full desktop; you still need an
     Xfce session, a dock (Plank is used on ZanOS) and your own wallpaper.
+  - The colors come from ~/.config/gtk-3.0/gtk.css. The rules apply to the
+    panel only (the .xfce4-panel widget), so other GTK programs keep the
+    theme you pick. If you had your own gtk.css, install.sh keeps it as
+    gtk.css.before-zanbar.

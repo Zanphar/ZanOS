@@ -1,0 +1,54 @@
+/* ZanOS top bar (Xfce panel): the bar keeps its own dark background and
+   light text, so it stays readable with a dark theme, a light theme or the
+   automatic setting. Only panel widgets use these rules; other programs
+   keep the theme you pick. */
+
+.xfce4-panel.background {
+  background-color: rgba(18, 18, 28, 0.96);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.xfce4-panel button,
+.xfce4-panel togglebutton,
+.xfce4-panel .toggle,
+.xfce4-panel label,
+.xfce4-panel menuitem {
+  color: #ffffff;
+}
+
+.xfce4-panel button {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.xfce4-panel button:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.xfce4-panel button:active,
+.xfce4-panel button:checked,
+.xfce4-panel button:checked:hover {
+  background-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+}
+
+.xfce4-panel button:disabled,
+.xfce4-panel button:disabled label {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.xfce4-panel separator {
+  background-color: rgba(255, 255, 255, 0.22);
+  background-image: none;
+  border-color: transparent;
+}
+
+.xfce4-panel progressbar,
+.xfce4-panel progressbar trough {
+  background-color: rgba(255, 255, 255, 0.18);
+}

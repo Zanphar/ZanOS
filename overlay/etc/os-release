@@ -8,4 +8,3 @@ ID_LIKE=debian
 HOME_URL="https://zanos.local/"
 SUPPORT_URL="https://zanos.local/help"
 BUG_REPORT_URL="https://zanos.local/bugs"
-UBUNTU_CODENAME=bookworm

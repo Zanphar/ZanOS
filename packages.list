@@ -3,6 +3,9 @@
 xfce4
 xfce4-whiskermenu-plugin
 xfce4-taskmanager
+# Compiz desktop effects: window manager, plugins and settings manager.
+compiz
+compiz-plugins-extra
 # Global application menu (macOS-style top bar) for the Xfce panel.
 xfce4-appmenu-plugin
 appmenu-gtk3-module

@@ -22,7 +22,7 @@ A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `d44d1080e4a49475224e5ca2e24dd57aef1830d91b3dbf63a5f13f21022295af` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `f984f0e4a1f261d577f6aeaf98e57f37736777b8d6c3d91e8d39eb43097ebafd` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
@@ -235,8 +235,9 @@ ZanOS version without checking the files first.
   Python GTK app drawer that lists every program. The **App Drawer** button in the
   dock and the grid button on the top bar open it. The dock also holds the
   Trashcan; the dock icons are locked, so the Trashcan cannot be dragged, moved,
-  removed or deleted. If the dock crashes or closes, it starts again by itself. The desktop shows one folder icon, **Home**: your home folder. The top bar carries a global application menu: the focused program's File, Edit and other menus appear there, in the macOS style, instead of inside each window.
+  removed or deleted. If the dock crashes or closes, it starts again by itself. The desktop shows one folder icon, **Home**: your home folder. The top bar carries a global application menu: the focused program's File, Edit and other menus appear there, in the macOS style, instead of inside each window. The bar keeps its own dark background and light text (`~/.config/gtk-3.0/gtk.css`, panel rules only), so it stays readable with a dark theme, a light theme or automatic colors.
   File System, Trash and all other drives, media and network shares are hidden.
+- **Compiz**: the Compiz window manager with its main plugins and the CompizConfig Settings Manager are installed. Open **CompizConfig Settings Manager** in the App Drawer or the menu to pick effects, then **Compiz Start** to start Compiz in place of the Xfce window manager. Log out and sign in again to return to Xfce (xfwm4).
 - **Apps**: Firefox, Thunderbird, VLC, LibreOffice Writer, Calc and Impress, Evince,
   Rhythmbox, the archive manager, Catfish, Recoll, a terminal and a disk tool.
 - **Help**: **ZanOS Welcome** in the menu or the App Drawer opens the Welcome
@@ -362,6 +363,8 @@ installs every package in it. ClamAV is the antivirus (`clamav`,
 xfce4
 xfce4-whiskermenu-plugin
 xfce4-taskmanager
+compiz
+compiz-plugins-extra
 xfce4-appmenu-plugin
 appmenu-gtk3-module
 appmenu-registrar
@@ -561,7 +564,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,393,293,576 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,397,787,272 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads

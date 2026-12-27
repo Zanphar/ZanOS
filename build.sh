@@ -364,6 +364,15 @@ apply_overlay() {
   fi
   find "$CHROOT/etc/skel" -type d -exec chmod 755 {} + 2>/dev/null || true
   find "$CHROOT/etc/skel" -type f -exec chmod 644 {} + 2>/dev/null || true
+  # The login window reads the user picture from ~/.face (and ~/.face.icon).
+  # desktop-base installs the Debian swirl there, so replace it with the
+  # ZanOS logo for new accounts and for the live account.
+  for face_dir in "$CHROOT/etc/skel" "$CHROOT/home/zanos"; do
+    [ -d "$face_dir" ] || continue
+    rm -f "$face_dir/.face" "$face_dir/.face.icon"
+    install -m 644 "$HERE/assets/zanos-logo.png" "$face_dir/.face"
+    install -m 644 "$HERE/assets/zanos-logo.png" "$face_dir/.face.icon"
+  done
   # A desktop launcher must be executable, or Xfce asks "Untrusted
   # application launcher" the first time the icon is opened.
   chmod 755 "$CHROOT/etc/skel/Desktop/"*.desktop 2>/dev/null || true
@@ -425,7 +434,18 @@ apply_overlay() {
   rm -rf "$CHROOT/etc/calamares/branding/debian"
   rm -f "$CHROOT/usr/share/applications/calamares-install-debian.desktop" \
         "$CHROOT/usr/bin/calamares-install-debian" \
-        "$CHROOT/usr/share/pixmaps/install-debian.png"
+        "$CHROOT/usr/share/pixmaps/install-debian.png" \
+        "$CHROOT/usr/share/applications/calamares.desktop.orig" \
+        "$CHROOT/usr/bin/add-calamares-desktop-icon" \
+        "$CHROOT/usr/share/glib-2.0/schemas/96_calamares-settings-debian.gschema.override"
+  # The ZanOS logo is the icon of the installer and its window.
+  if [ -f "$HERE/assets/zanos-logo.png" ]; then
+    install -d -m 755 "$CHROOT/usr/share/icons/hicolor/256x256/apps"
+    install -m 644 "$HERE/assets/zanos-logo.png" \
+      "$CHROOT/usr/share/icons/hicolor/256x256/apps/zanos-installer.png"
+    install -m 644 "$HERE/assets/zanos-logo.png" \
+      "$CHROOT/usr/share/pixmaps/zanos-installer.png"
+  fi
   # The live account is for the stick only. Remove it from the installed
   # system before the users step, so the account the user made is the one that
   # signs in. The live name and its UID are then free for the new account, and
@@ -866,6 +886,23 @@ apply_identity() {
 ZanOS 1.2 (Northern Lights) \n \l
 Type your user name and password to sign in.
 EOS
+  printf 'ZanOS 1.2 (Northern Lights)\n' > "$CHROOT/etc/issue.net"
+  cat > "$CHROOT/etc/motd" <<'EOS'
+Welcome to ZanOS 1.2 (Northern Lights).
+
+The ZanOS manual is on this computer: type "man zanos" in a terminal.
+EOS
+  # dpkg tools name the vendor. ZanOS derives from Debian, so package
+  # scripts that check for Debian still work.
+  install -d -m 755 "$CHROOT/etc/dpkg/origins"
+  cat > "$CHROOT/etc/dpkg/origins/zanos" <<'EOS'
+Vendor: ZanOS
+Vendor-URL: https://www.chware.org/ZanOS/
+Bugs: https://github.com/ZanPhar/ZanOS/issues
+Parent: Debian
+EOS
+  chmod 644 "$CHROOT/etc/dpkg/origins/zanos"
+  ln -sf zanos "$CHROOT/etc/dpkg/origins/default"
   if [ -f "$CHROOT/etc/default/grub" ]; then
     sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="ZanOS"/' "$CHROOT/etc/default/grub"
     grep -q '^GRUB_DISTRIBUTOR' "$CHROOT/etc/default/grub" || echo 'GRUB_DISTRIBUTOR="ZanOS"' >> "$CHROOT/etc/default/grub"
@@ -1312,6 +1349,7 @@ write_iso() {
       -e 's/Start \^installer/Install ZanOS 1.2/g' \
       -e 's/Start installer with \^speech synthesis/Install ZanOS 1.2 with speech/g' \
       -e 's/ZanOS 1\.0/ZanOS 1.2/g' \
+      -e 's/ZanOS 1\.1/ZanOS 1.2/g' \
       -e 's/Debian GNU\/Linux/ZanOS 1.2/g' \
       -e 's/debian-live/ZanOS/g' \
       "$f"

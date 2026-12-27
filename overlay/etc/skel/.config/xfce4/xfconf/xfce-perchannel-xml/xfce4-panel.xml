@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- ZanOS menu bar: logo and app drawer at the left, open windows next,
-     status and clock at the right. Thin, dark and translucent. -->
+     status and clock at the right. Thin, dark and nearly opaque, with light text in any theme. -->
 <channel name="xfce4-panel" version="1.0">
   <property name="configdir" type="empty"/>
   <property name="panels" type="array">
@@ -12,13 +12,13 @@
       <property name="size" type="uint" value="36"/>
       <property name="icon-size" type="uint" value="20"/>
       <property name="mode" type="uint" value="0"/>
-      <property name="background-alpha" type="uint" value="235"/>
+      <property name="background-alpha" type="uint" value="245"/>
       <property name="background-style" type="uint" value="1"/>
       <property name="background-rgba" type="array">
         <value type="double" value="0.07"/>
         <value type="double" value="0.07"/>
         <value type="double" value="0.10"/>
-        <value type="double" value="0.92"/>
+        <value type="double" value="0.96"/>
       </property>
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>

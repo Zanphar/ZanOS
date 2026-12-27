@@ -7,9 +7,15 @@ if [ -f "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" ]; then
   cp "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" \
      "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml.bak"
 fi
-mkdir -p "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml" "$HOME/.local/share/applications" "$HOME/.config/autostart"
+mkdir -p "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml" "$HOME/.local/share/applications" "$HOME/.config/autostart" "$HOME/.config/gtk-3.0"
 cp "$DIR/files/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" \
    "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+# Panel colors: dark bar with light text in dark, light and automatic themes.
+# Keep a copy of a gtk.css the user made before.
+if [ -f "$HOME/.config/gtk-3.0/gtk.css" ] && ! grep -q 'ZanOS top bar' "$HOME/.config/gtk-3.0/gtk.css"; then
+  cp "$HOME/.config/gtk-3.0/gtk.css" "$HOME/.config/gtk-3.0/gtk.css.before-zanbar"
+fi
+cp "$DIR/files/.config/gtk-3.0/gtk.css" "$HOME/.config/gtk-3.0/gtk.css"
 cp "$DIR/files/.local/share/applications/zanos-drawer.desktop" \
    "$HOME/.local/share/applications/zanos-drawer.desktop"
 cp "$DIR/files/etc/xdg/autostart/zanos-appmenu.desktop" \
