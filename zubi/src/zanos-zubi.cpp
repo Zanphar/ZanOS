@@ -3983,8 +3983,10 @@ static void UpdateConfigAtomic(const std::wstring& conf, long long newSizeGB)
 // Perform the resize. Returns true when root.disk grew and ZanOS must grow
 // the file system on the next start; returns false when only the saved size
 // changed (ZanOS has not had its first start yet). Throws ZubiError on failure.
-// dryRun only checks.
-static bool DoResize(const std::wstring& installDir, long long current, long long newSize, bool dryRun)
+// dryRun only checks. freeBytesOverride < 0 uses the real free space; the
+// self-test uses it to test the low-space error without a full drive.
+static bool DoResizeEx(const std::wstring& installDir, long long current, long long newSize,
+                       bool dryRun, long long freeBytesOverride)
 {
     if (newSize < 20) {
         Fail(L"The ZanOS disk must be at least 20 GB.");
@@ -4012,7 +4014,9 @@ static bool DoResize(const std::wstring& installDir, long long current, long lon
         long long extra = newSize - actual;
         if (extra < 0) extra = 0;
         unsigned long long needed = (unsigned long long)(extra + 1) * (1ULL << 30);
-        if (di.exists && di.totalBytes > 0 && di.freeBytes < needed) {
+        unsigned long long freeBytes = freeBytesOverride >= 0
+            ? (unsigned long long)freeBytesOverride : di.freeBytes;
+        if (di.exists && di.totalBytes > 0 && freeBytes < needed) {
             Fail(L"Not enough free space on " + drive + L". Need " +
                  std::to_wstring(extra + 1) + L" GB more.");
         }
@@ -4061,6 +4065,11 @@ static bool DoResize(const std::wstring& installDir, long long current, long lon
         WriteTextUtf8(marker, std::to_wstring(newSize));
     }
     return hasDisk;
+}
+
+static bool DoResize(const std::wstring& installDir, long long current, long long newSize, bool dryRun)
+{
+    return DoResizeEx(installDir, current, newSize, dryRun, -1);
 }
 
 static LRESULT CALLBACK ResizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -4314,8 +4323,43 @@ static int RunSelfTestResize()
         try { DoResize(dir, 30, 24, true); } catch (const ZubiError&) { threwShrink = true; }
         Check(threwShrink, "reject shrink");
         bool threwMissing = false;
-        try { DoResize(JoinPath(dir, L"missing"), 24, 30, true); } catch (const ZubiError&) { threwMissing = true; }
+        bool saidMissing = false;
+        try {
+            DoResize(JoinPath(dir, L"missing"), 24, 30, true);
+        } catch (const ZubiError& e) {
+            threwMissing = true;
+            saidMissing = e.msg.find(L"was not found") != std::wstring::npos;
+        }
         Check(threwMissing, "reject missing install");
+        Check(saidMissing, "missing install error message");
+        TryDeleteTree(dir);
+    }
+
+    // A read-only zubi.conf must make the resize fail and change nothing.
+    {
+        wchar_t tmpRoot[MAX_PATH + 1];
+        DWORD tn = GetTempPathW(MAX_PATH, tmpRoot);
+        std::wstring base = tn > 0 ? std::wstring(tmpRoot, tn) : L".";
+        std::wstring dir = JoinPath(base, L"zanos-resize-selftest-ro-" + std::to_wstring(GetCurrentProcessId()));
+        TryDeleteTree(dir);
+        MakeDirs(dir);
+        std::wstring conf = JoinPath(dir, L"zubi.conf");
+        WriteTextUtf8(conf, MakeZubiConfig(L"alice", L"Alice", L"alice-pc", L"s3cret", 24 * 1024));
+        SetFileAttributesW(FsPath(conf).c_str(), FILE_ATTRIBUTE_READONLY);
+        bool threwReadOnly = false;
+        bool saidUpdate = false;
+        try {
+            DoResize(dir, 24, 30, false);
+        } catch (const ZubiError& e) {
+            threwReadOnly = true;
+            saidUpdate = e.msg.find(L"Could not update") != std::wstring::npos;
+        }
+        Check(threwReadOnly, "reject read-only config");
+        Check(saidUpdate, "read-only config error message");
+        Check(ReadConfigSizeMB(conf) == 24576, "read-only config keeps its size");
+        Check(!FileExists(JoinPath(dir, L"resize.lock")), "read-only config leaves no lock file");
+        Check(!FileExists(conf + L".tmp"), "read-only config leaves no temp file");
+        SetFileAttributesW(FsPath(conf).c_str(), FILE_ATTRIBUTE_NORMAL);
         TryDeleteTree(dir);
     }
 
@@ -4342,6 +4386,20 @@ static int RunSelfTestResize()
         }
         if (made && FileSizeOf(disk) == baseBytes) {
             Check(DiskSizeGB(dir) == 20, "read disk size in GB");
+            // Low free space must fail before any change (test override: 1 GiB free).
+            bool threwLowSpace = false;
+            bool saidSpace = false;
+            try {
+                DoResizeEx(dir, 20, 21, false, (long long)(1ULL << 30));
+            } catch (const ZubiError& e) {
+                threwLowSpace = true;
+                saidSpace = e.msg.find(L"Not enough free space") != std::wstring::npos;
+            }
+            Check(threwLowSpace, "reject low free space");
+            Check(saidSpace, "low free space error message");
+            Check(FileSizeOf(disk) == baseBytes, "low free space keeps disk size");
+            Check(!FileExists(JoinPath(dir, L"resize.pending")), "low free space writes no pending marker");
+            Check(!FileExists(JoinPath(dir, L"resize.lock")), "low free space leaves no lock file");
             DriveInfo di = GetDriveInfo(DriveRootOf(dir));
             if (di.exists && di.totalBytes > 0 && di.freeBytes >= (3ULL << 30)) {
                 bool grew = DoResize(dir, 20, 21, false);
