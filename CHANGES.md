@@ -28,6 +28,14 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt with the new screenshots
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the new screenshots (`shots/zanos-desktop.png`, `shots/app-drawer.png`, `shots/menu-bar.png`), the new site pictures (`site/img/desktop.jpg`, `site/img/drawer.jpg`), the new installer slide `assets/installer-slide-2.png`, the new ISO hash in `site/download.html` and `README.md`, this change log and the updated docs. The new source archive size is 10,390,884,541 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256` (the archive cannot hold its own final hash). Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
+
+### ISO rebuilt with the new screenshots
+
+- Regenerated `assets/installer-slide-2.png` with `assets/make-installer.py`, so the installer slide shows the new desktop screenshot with the fixed top bar. Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` with `./build.sh overlay` and `./build.sh pack`, so the ISO holds the new installer slide, the top bar fix and the overlay changes. New ISO: 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `e9f708415b3c5ed46ee41bad43838b6402aea90bcada5937604e5f9b44dd3c4d` (was `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde`). Copied it to `dist/` and `site/downloads/` (both hashes match); updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html`, `README.md` and the release notes. Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256`: 2,921,124 bytes (2.8 MB), SHA-256 `313b6cdae0dc94ba4ec9886200fd9e5482e84cb6402eb81c67a917fbaf719723`. Updated the Zubi hash on `site/download.html` and the Zubi asset on the GitHub release.
+
 ### New screenshots with the fixed top bar
 
 - Replaced the stale desktop pictures with new screenshots from the current 1.2 ISO, taken in a QEMU test machine after sign-in: the top bar shows the ZanOS logo, the App Drawer grid icon and the focused program's menus, with no "Menu" or "No items" text. New files: `shots/zanos-desktop.png` (the desktop), `shots/app-drawer.png` (the App Drawer grid) and `shots/menu-bar.png` (a terminal window with its menus in the top bar). Updated `site/img/desktop.jpg` and `site/img/drawer.jpg` from the same screenshots, so the home page, the gallery and the ZanBar card on `site/download.html` show the fixed bar. The source archive is not rebuilt yet; it still holds the older pictures.
@@ -584,9 +592,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,124 bytes (2853 KB), SHA-256 `0354127895ec184bb20f0bc64207fb38fe394d0791b772a997359a0c89fb2e72`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,418,232,872 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `e9f708415b3c5ed46ee41bad43838b6402aea90bcada5937604e5f9b44dd3c4d`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,124 bytes (2853 KB), SHA-256 `313b6cdae0dc94ba4ec9886200fd9e5482e84cb6402eb81c67a917fbaf719723`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,390,884,541 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
