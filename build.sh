@@ -18,6 +18,7 @@
 #      ./build.sh fetch     download the base ISO (resumable)
 #      ./build.sh unpack    extract the ISO and its root file system
 #      ./build.sh rootfs    customise the root file system
+#      ./build.sh overlay   copy only the overlay into the root file system (fast)
 #      ./build.sh boot      rebuild and sign the Zubi boot files
 #      ./build.sh pack      squash the system and write the ISO
 #      ./build.sh status    show which steps are done
@@ -1248,6 +1249,23 @@ sign_kernel() {
   fi
 }
 
+# Fast path for small overlay changes: copy the overlay and identity files into
+# the root file system again and drop the squash/ISO markers. It skips apt,
+# downloads and the install_* layers, so it takes seconds instead of minutes.
+# Run ./build.sh pack afterwards to write a new ISO (sign_kernel signs the
+# kernel again if needed and update_efi_img runs inside write_iso).
+refresh_overlay() {
+  need_root overlay
+  [ -d "$CHROOT" ] || die "no root file system; run ./build.sh unpack first"
+  [ -f "$CHROOT/bin/bash" ] || die "root file system is missing; run ./build.sh unpack"
+  apply_overlay
+  apply_identity
+  clean_image
+  unmark squash
+  unmark iso
+  ok "overlay refreshed; run ./build.sh pack to write the ISO"
+}
+
 customise() {
   need_root rootfs
   [ -d "$CHROOT" ] || unpack
@@ -1540,6 +1558,7 @@ case "$CMD" in
   fetch)    fetch ;;
   unpack)   unpack ;;
   rootfs|packages) customise ;;
+  overlay)  refresh_overlay ;;
   boot)     build_boot ;;
   pack)     pack ;;
   status)   status ;;

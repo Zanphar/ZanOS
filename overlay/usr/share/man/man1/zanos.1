@@ -69,8 +69,10 @@ settings, server data and logs stay. It saves the old \fB/etc\fR and
 \fB/boot\fR on the installed disk in
 \fB/var/backups/zanos-upgrade-\fIdate\fR before it changes the disk. If the
 installed system has the same version, it restores the system files. If it
-is newer than the image, it does not change the disk. Restart the computer
-and remove the stick when the upgrade is finished.
+is newer than the image, it does not change the disk. Zubi installs are not
+listed; the window notes them when it finds them. Use \fBSystem Upgrade\fR in
+the Zubi system. Restart the computer and remove the stick when the upgrade
+is finished.
 .TP
 .B ZanOS Installer
 On the live system, open \fBZanOS Installer\fR on the desktop or in the App
@@ -95,7 +97,7 @@ make a new backup of the current files, then copy \fBetc/\fR back to
 Restore only the files you need.
 .TP
 .B ZanOS inside Windows (Zubi)
-On Windows, unpack the ZanOS Zubi folder and run \fBInstall-ZanOS.cmd\fR.
+On Windows, unpack the ZanOS Zubi folder and run \fBInstall-ZanOS.exe\fR.
 It copies the ZanOS ISO files to \fBC:\eZanOS\einstall\fR and adds a boot
 entry. It does not change a partition. The first ZanOS start makes
 \fBC:\eZanOS\edisks\eroot.disk\fR and copies the system into it. On UEFI
@@ -104,7 +106,8 @@ hibernate Windows. ZanOS uses a signed boot chain; enrol the MOK on the
 first start. In ZanOS, the Windows disk is at \fB/host\fR. Use
 \fBSystem Upgrade\fR for package and kernel updates; a kernel update writes
 the Zubi boot menu again. The \fBUpgrade ZanOS\fR app does not list Zubi
-installs. \fBUninstall-ZanOS.cmd\fR removes the boot entry and
+installs, because it works on disk partitions; the window says when it finds
+one. \fBUninstall-ZanOS.exe\fR removes the boot entry and
 \fBC:\eZanOS\fR.
 .TP
 .B DMG Opener

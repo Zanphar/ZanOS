@@ -63,8 +63,8 @@
         <div class="hash-block">
           <span style="font-size:12px;color:var(--dim)">SHA-256</span>
           <div class="hash-row">
-            <code>1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98</code>
-            <button class="copy" type="button" data-copy="1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98">Copy</button>
+            <code>fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde</code>
+            <button class="copy" type="button" data-copy="fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde">Copy</button>
           </div>
         </div>
 
@@ -95,8 +95,8 @@
         <div class="hash-block">
           <span style="font-size:12px;color:var(--dim)">SHA-256</span>
           <div class="hash-row">
-            <code>cd7db59d08fae10facc565fcc5ca5bc4b994828469dee105ab13a63966e33547</code>
-            <button class="copy" type="button" data-copy="cd7db59d08fae10facc565fcc5ca5bc4b994828469dee105ab13a63966e33547">Copy</button>
+            <code>9d56897daff7516a2fb3980966e1e9dab89eae96f1b5c281466ef9f478bd24e0</code>
+            <button class="copy" type="button" data-copy="9d56897daff7516a2fb3980966e1e9dab89eae96f1b5c281466ef9f478bd24e0">Copy</button>
           </div>
         </div>
 
@@ -145,22 +145,22 @@
         <header>
           <div>
             <h2>Source code</h2>
-            <p class="desc" style="margin-top:8px">The complete ZanOS source: build scripts, package list, overlay files, patches, assets, checks and the web site, plus the source code of the software in the image (the Debian source packages for every installed package, and the extra layers: Darling, bsdulator, FreeBSD base, Zig, Freebuff, VSCodium, VS Code and the WhiteSur themes). The archive is 9.70 GiB (10,412,136,660 bytes). To build the image again, unpack it and run <b>build.sh all</b> as root in WSL2 Ubuntu or on Linux. To make this archive again, run <b>distro.sh</b> (Linux, WSL or Git Bash) or <b>distro.bat</b> (Windows) in the project folder; the script downloads any missing software sources from <b>tools/os-sources.tsv</b> first.</p>
+            <p class="desc" style="margin-top:8px">The complete ZanOS source: build scripts, package list, overlay files, patches, assets, checks and the web site, plus the source code of the software in the image (the Debian source packages for every installed package, and the extra layers: Darling, bsdulator, FreeBSD base, Zig, Freebuff, VSCodium, VS Code and the WhiteSur themes). The archive is 9.70 GiB (10,412,232,305 bytes). To build the image again, unpack it and run <b>build.sh all</b> as root in WSL2 Ubuntu or on Linux. To make this archive again, run <b>distro.sh</b> (Linux, WSL or Git Bash) or <b>distro.bat</b> (Windows) in the project folder; the script downloads any missing software sources from <b>tools/os-sources.tsv</b> first.</p>
           </div>
         </header>
 
         <div class="iso-meta">
           <div><span>File</span><b>ZanOS-1.2-source.tar.gz</b></div>
           <div><span>Includes</span><b>Build scripts, overlay, patches, assets, tools, web site, software sources</b></div>
-          <div><span>Size</span><b>9.70 GiB &middot; 10,412,136,660 bytes</b></div>
+          <div><span>Size</span><b>9.70 GiB &middot; 10,412,232,305 bytes</b></div>
           <div><span>Needs</span><b>Linux or WSL2 Ubuntu to build</b></div>
         </div>
 
         <div class="hash-block">
           <span style="font-size:12px;color:var(--dim)">SHA-256</span>
           <div class="hash-row">
-            <code id="source-hash">4a4c82aa5fcb93e11a844cf86097ba65312c1ffc845ddd60734e9b7a546310ee</code>
-            <button class="copy" type="button" data-copy="4a4c82aa5fcb93e11a844cf86097ba65312c1ffc845ddd60734e9b7a546310ee" id="source-hash-copy">Copy</button>
+            <code id="source-hash">52b800c57ce7f209aad18820c020358afb967d64936cd2d38c8af17d43b77080</code>
+            <button class="copy" type="button" data-copy="52b800c57ce7f209aad18820c020358afb967d64936cd2d38c8af17d43b77080" id="source-hash-copy">Copy</button>
           </div>
         </div>
 
@@ -173,6 +173,21 @@
         </div>
       </article>
 
+    </div>
+  </section>
+
+  <section class="section" id="whats-new">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><span class="dot"></span>Release notes</p>
+        <h2>What is new in 1.2</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card reveal"><h3>Compiz desktop effects</h3><p>Compiz and the CompizConfig Settings Manager are installed. Open <b>CompizConfig Settings Manager</b> to pick effects such as wobbly windows or the desktop cube, then open <b>Compiz Start</b>. Log out and sign in again, or use the recovery steps in the guide, to return to Xfce.</p></div>
+        <div class="card reveal"><h3>ZanOS installer look</h3><p>The ZanOS Installer and every Calamares page use the dark ZanOS look with the purple accent and the ZanOS logo. The welcome text, slides and boot menus say ZanOS 1.2, with no Debian text or art.</p></div>
+        <div class="card reveal"><h3>ZanOS logo at sign-in</h3><p>The login window shows the ZanOS logo as the user picture instead of the Debian swirl.</p></div>
+        <div class="card reveal"><h3>Top bar and repair</h3><p>The top bar shows the ZanOS logo, the App Drawer grid button and the focused program's menus, with no extra text. The installer also has <b>Repair ZanOS</b> and <b>Reinstall ZanOS</b>, and ClamAV starts in workstation and server modes.</p></div>
+      </div>
     </div>
   </section>
 

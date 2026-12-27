@@ -22,7 +22,7 @@ A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
@@ -74,10 +74,12 @@ It has everything in it:
   programs and kernel from the live image to the installed disk and updates
   the boot menu. Your home folders, accounts and passwords, network settings,
   server data and logs stay. Before it changes the disk it saves the old
-  `/etc` and `/boot` in `/var/backups/zanos-upgrade-<date>` on the installed
-  system, and it writes a line to `/var/log/zanos-release-upgrade.log`. Same
+  `/etc` and `/boot` in   `/var/backups/zanos-upgrade-<date>` on the installed system, and it writes a line to `/var/log/zanos-release-upgrade.log`. Same
   version restores the system files; an installed system newer than the image
-  is not changed;
+  is not changed. Zubi installs (ZanOS inside Windows) are not in the list,
+  because they are a disk image file on the Windows disk, not a partition. The
+  window says when it finds a Zubi install: start that ZanOS and use **System
+  Upgrade** in it;
 - the sound volume starts at 50% (not at the maximum) and the level you set
   is saved for the whole system and put back at the next sign-in: all
   accounts share the level in `/var/lib/zanos/volume`, written by the
@@ -171,7 +173,8 @@ Notes:
 - Zubi installs use **System Upgrade** in ZanOS for package and kernel
   updates. The kernel update hook `zz-zanos-zubi` writes the Zubi boot menu
   again. The **Upgrade ZanOS** desktop app on a newer live image does not list
-  Zubi installs (it looks at disk partitions); use System Upgrade instead.
+  Zubi installs (it looks at disk partitions); it says so when it finds one.
+  Use System Upgrade in the Zubi system instead.
 - To remove ZanOS, run `Uninstall-ZanOS.exe` or use **Settings > Apps > ZanOS
   1.2 (inside Windows)**, then click Remove. It removes the recorded boot entry
   and any extra ZanOS boot entries, the boot loader and `C:\ZanOS` with all
@@ -542,6 +545,12 @@ marker in `work/.state`, so a second run continues where the first stopped. The 
 takes about 25 to 40 minutes on a normal machine; most of that is the system image
 (squashfs) and the ISO write.
 
+For a small change to files in `overlay/`, run `./build.sh overlay` and then
+`./build.sh pack`. The `overlay` step copies the overlay and identity files into
+the unpacked root file system again and drops the old squash and ISO markers. It
+skips the package install and the downloaded layers, so it takes seconds instead
+of many minutes; `pack` then still compresses the system image and writes the ISO.
+
 The output is `ZanOS-1.2-amd64-workstation-server.iso` with its `.sha256` file next to it. This is
 the same name as the file in `dist/`, so the image needs no new name.
 
@@ -564,7 +573,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.70 GiB (10,412,136,660 bytes). Before it makes the archive, the script runs
+The archive is 9.70 GiB (10,412,232,305 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads

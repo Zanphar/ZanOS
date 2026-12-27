@@ -9,6 +9,7 @@
 # The window runs as the normal user. The list and the upgrade go through
 # zanos-image-upgrade-apply, which runs as root through pkexec. On the live
 # system the account zanos can start it without a password.
+import os
 import subprocess
 import sys
 import threading
@@ -134,6 +135,14 @@ def is_live():
         return "boot=live" in read_file(CMDLINE).split()
     except Exception:
         return False
+
+
+def zubi_present():
+    # A Zubi install (ZanOS inside Windows) is a disk image file on the
+    # Windows disk, not a partition. The upgrade below changes partitions, so
+    # it does not list Zubi installs; say so in the window.
+    return (os.path.isdir("/host/ZanOS") or
+            os.path.exists("/host/ZanOS/disks/root.disk"))
 
 
 def last_line(output):
@@ -456,12 +465,21 @@ class Window(Gtk.Window):
                                  "state": state})
             self.add_row(self.systems[-1])
         self.set_busy(False)
+        zubi = zubi_present()
         if not self.systems:
-            self.set_banner("off", "No installed ZanOS found",
-                            "No disk on this computer has an installed ZanOS.")
-            self.set_note("Use ZanOS Installer to put ZanOS on a disk. Upgrade "
-                          "ZanOS changes a system that is already installed.",
-                          "info")
+            if zubi:
+                self.set_banner("warn", "No installed ZanOS on a disk; a Zubi install was found",
+                                "ZanOS inside Windows (Zubi) is not listed here.")
+                self.set_note("Start that ZanOS and open System Upgrade in it to "
+                              "update packages and the kernel. Upgrade ZanOS "
+                              "here only changes a system installed on a disk "
+                              "partition.", "info")
+            else:
+                self.set_banner("off", "No installed ZanOS found",
+                                "No disk on this computer has an installed ZanOS.")
+                self.set_note("Use ZanOS Installer to put ZanOS on a disk. Upgrade "
+                              "ZanOS changes a system that is already installed.",
+                              "info")
             return False
 
         first = self.listbox.get_row_at_index(0)
@@ -474,8 +492,12 @@ class Window(Gtk.Window):
             self.set_banner("on", "Installed ZanOS systems found",
                             "%d installed systems were found. Pick one."
                             % len(self.systems))
-        self.set_note("This image is %s. Pick an installed system, then press "
-                      "Upgrade ZanOS." % self.live_pretty, "info")
+        note = ("This image is %s. Pick an installed system, then press "
+                "Upgrade ZanOS." % self.live_pretty)
+        if zubi:
+            note += (" ZanOS inside Windows (Zubi) is not listed here; start "
+                     "that ZanOS and use System Upgrade in it.")
+        self.set_note(note, "info")
         return False
 
     def add_row(self, system):

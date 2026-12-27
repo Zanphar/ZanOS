@@ -28,6 +28,27 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Upgrade ZanOS says when it finds a Zubi install
+
+- Decision: Zubi installs (ZanOS inside Windows) stay out of the Upgrade ZanOS list. They live in one disk image file on the NTFS disk (`C:\ZanOS\disks\root.disk`), not on a disk partition, so the partition copy in `zanos-image-upgrade-apply` does not apply. Package and kernel updates on Zubi use **System Upgrade** inside that ZanOS.
+- `overlay/usr/local/bin/zanos-image-upgrade`: the window now checks for `/host/ZanOS`. When it finds a Zubi install and no disk install, it shows a warning banner and tells the user to start that ZanOS and use **System Upgrade**. When disk installs exist too, the note adds a sentence that the Zubi install is not listed and where to update it.
+- `README.md`, `site/docs.html`, `zubi/README.txt` and `overlay/usr/share/man/man1/zanos.1` (Upgrade ZanOS and Zubi sections): say the same. The manual page also now names `Install-ZanOS.exe` and `Uninstall-ZanOS.exe` (it still said `.cmd`).
+
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` with `./build.sh overlay` and `./build.sh pack`, so the ISO holds the new Upgrade ZanOS window, the manual page and the overlay changes. New ISO: 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde` (was `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98`). Copied it to `dist/` and `site/downloads/` (both hashes match); updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html` and `README.md`. Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256` and `zubi/README.txt`: 2,921,066 bytes (2.8 MB), SHA-256 `9d56897daff7516a2fb3980966e1e9dab89eae96f1b5c281466ef9f478bd24e0`.
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the new window, `build.sh` overlay step, the moved `tools/boot-qemu.sh`, the download page section and this change log. New source archive: 10,412,232,305 bytes (9.70 GiB); its SHA-256 `52b800c57ce7f209aad18820c020358afb967d64936cd2d38c8af17d43b77080` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
+
+### Fast overlay refresh step
+
+- `build.sh`: added `./build.sh overlay`. It runs `apply_overlay`, `apply_identity` and `clean_image` on the unpacked root file system, drops the `squash` and `iso` markers, and skips apt and the downloaded layers. Run `./build.sh pack` afterwards to write the ISO. Measured in the WSL build tree: about 1 minute 11 seconds, against about 25 minutes for `rootfs` + `pack`. It is documented in the header help and in the README section "Build an image yourself".
+
+### Project root cleanup, part 2
+
+- Removed the old scripts that pointed at `/home/zanphar/ZanOS/work/rootfs`: `prepkernel.sh`, `buildkernel.sh`, `instkernel.sh`, `instdeps.sh`, `postinstall.sh`, `cleanbuild.sh`, `checksrc.sh` and `pack.sh`. Nothing in the project refers to them. Moved `boot-qemu.sh` to `tools/boot-qemu.sh` and fixed its root folder lookup; removed the empty `ex/` folder.
+
+### Release notes on the download page
+
+- `site/download.html`: added a "What is new in 1.2" section with four cards: Compiz desktop effects, the ZanOS installer look, the ZanOS logo at sign-in, and the top bar with Repair/Reinstall and ClamAV.
+
 ### CI checks script syntax
 
 - `.github/workflows/check-site-hashes.yml`: added two steps before the hash check. **Check the shell script syntax** runs `bash -n` on the root `*.sh`, `tools/*.sh`, `zanbar/*.sh`, `zubi/*.sh` and the shell scripts in `overlay/usr/local/bin/` (scripts whose first line names Python go to `py_compile` instead). **Check the Python script syntax** runs `python3 -m py_compile` on `tools/*.py`, `assets/*.py` and the root `*.py` helpers. A syntax error now fails the workflow in seconds instead of after a long ISO or source rebuild. Ran the same commands locally: all scripts pass.
@@ -550,9 +571,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,046 bytes (2853 KB), SHA-256 `cd7db59d08fae10facc565fcc5ca5bc4b994828469dee105ab13a63966e33547`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,412,136,660 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,066 bytes (2853 KB), SHA-256 `9d56897daff7516a2fb3980966e1e9dab89eae96f1b5c281466ef9f478bd24e0`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,412,232,305 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

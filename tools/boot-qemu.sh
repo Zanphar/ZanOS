@@ -1,9 +1,9 @@
 #!/bin/bash
 # Boot the ZanOS ISO in QEMU with hardware acceleration and a monitor socket.
-# Usage: ./boot-qemu.sh [iso] [memory-mb]
+# Usage: bash tools/boot-qemu.sh [iso] [memory-mb]
 set -euo pipefail
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ISO="${1:-$HERE/ZanOS-1.2-amd64-workstation-server.iso}"
 MEM="${2:-4096}"
 SOCK=/tmp/qmon.sock

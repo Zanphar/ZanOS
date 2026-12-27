@@ -112,8 +112,9 @@ Notes and limits
 - Zubi installs use System Upgrade in ZanOS for package and kernel updates.
   A kernel update writes the Zubi boot menu again.
 - The Upgrade ZanOS desktop app on a newer live image does not list Zubi
-  installs, because it looks at disk partitions. Use System Upgrade in the
-  installed Zubi system instead.
+  installs, because it looks at disk partitions. It says when it finds a Zubi
+  install. Use System Upgrade in the installed Zubi system instead, for
+  packages and kernel updates.
 - Do not move or delete C:\ZanOS, C:\wubildr or C:\wubildr.mbr while ZanOS is installed.
 - Windows can check the disk with chkdsk; see "Problems" below.
 
