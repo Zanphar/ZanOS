@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### New screenshots with the fixed top bar
+
+- Replaced the stale desktop pictures with new screenshots from the current 1.2 ISO, taken in a QEMU test machine after sign-in: the top bar shows the ZanOS logo, the App Drawer grid icon and the focused program's menus, with no "Menu" or "No items" text. New files: `shots/zanos-desktop.png` (the desktop), `shots/app-drawer.png` (the App Drawer grid) and `shots/menu-bar.png` (a terminal window with its menus in the top bar). Updated `site/img/desktop.jpg` and `site/img/drawer.jpg` from the same screenshots, so the home page, the gallery and the ZanBar card on `site/download.html` show the fixed bar. The source archive is not rebuilt yet; it still holds the older pictures.
+
 ### Source archive rebuilt with the Zubi README fix
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the fixed `zubi/README.txt`, the new Zubi ZIP hash in `site/download.html`, this change log and the updated `README.md`. The new source archive size is 10,418,232,872 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256` (the archive cannot hold its own final hash). Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
