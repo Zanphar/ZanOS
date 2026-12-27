@@ -8,6 +8,8 @@ the ZanOS Installer, or install it inside Windows in one file on the NTFS disk
 The image starts on BIOS and on UEFI machines. The live account is `zanos` with the
 password `zanos`.
 
+*The actual ISO images and source files are available on (CharlieWARE SOFTWARE)[https://www.chware.org/ZanOS/] as these files are too large for GitHub to support.*
+
 ---
 
 ## The image
