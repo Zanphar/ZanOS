@@ -28,6 +28,11 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Tidy project root
+
+- Removed old one-off scripts from the project root that nothing uses: `sq.sh`, `sq2.sh` to `sq7.sh`, `sqlevel15.sh`, `fix.sh`, `fix2.sh`, `inspect.sh`, `inspect2.sh` and `tmp-darling-deps.sh`. They pointed at the old `/home/zanphar/ZanOS` and `/root/zanos-build` paths. Removed the stray test screenshots `shot-dl-final.png`, `shot-ed-final.png` and `shot-ed-final2.png` from the root (the source archive already left out `shot-*.png`; they only lived in git). No file in the project refers to them; `tools/` files and the build scripts (`build.sh`, `distro.sh`, `distro.bat`, `tools/*.sh`) stay.
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive no longer holds those files. New source archive: 10,412,136,660 bytes (9.70 GiB), which is 3 MB more than the old archive because gzip blocks shift when file content changes; the archive holds 16 files fewer. Its SHA-256 `4a4c82aa5fcb93e11a844cf86097ba65312c1ffc845ddd60734e9b7a546310ee` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass, and the archive root has none of the removed files.
+
 ### Top bar no longer says "Menu No items"
 
 - The desktop top bar showed **Menu No items** just after sign-in. Two causes: the Whisker Menu button had `show-button-title=true`, so the word "Menu" sat next to the ZanOS logo even though the layout comment says logo only; and the App Drawer launcher item pointed to `zanos-drawer.desktop`, which had `NoDisplay=true`, so the Xfce panel launcher rejected it and showed "No items". Set `show-button-title=false` and the App Drawer `show-label=false` in `overlay/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml` and in the ZanBar copy, and removed `NoDisplay=true` from `overlay/usr/share/applications/zanos-drawer.desktop` and the ZanBar copy. `zanos-drawer` now skips its own entry (command `zanos-drawer`) so the App Drawer grid does not list itself; the App Drawer now appears in the menu as a normal program. Checked in a QEMU boot of the rebuilt ISO: the bar shows the logo, the grid icon and the focused-app menus, with no "Menu" or "No items" text. Rebuilt `site/downloads/ZanBar.zip` with `tools/make-zanbar-zip.py`: 9,525 bytes (9 KB), SHA-256 `75fc6738fd7eed270b799380d23b6967b31883911461bb7cc86bcef71a0bdeb2`, and updated the hash on `site/download.html`.
@@ -543,7 +548,7 @@ completed changes and gives the rules for future changes and updates.
 - **Current artifacts (automatic).**
   - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,921,046 bytes (2853 KB), SHA-256 `cd7db59d08fae10facc565fcc5ca5bc4b994828469dee105ab13a63966e33547`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,409,128,717 bytes (9.69 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,412,136,660 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
