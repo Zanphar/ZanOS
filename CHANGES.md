@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt with the Zubi README fix
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the fixed `zubi/README.txt`, the new Zubi ZIP hash in `site/download.html`, this change log and the updated `README.md`. The new source archive size is 10,418,232,872 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256` (the archive cannot hold its own final hash). Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
+
 ### Zubi README sizes and file list
 
 - `zubi/README.txt`: the ISO size said 5.7 GiB; it now says 6.87 GiB (7,377,076,224 bytes), the size of the current image. The copy step said about 5.2 GB; the system image `filesystem.squashfs` is 6,278,033,408 bytes (about 5.85 GiB), so it now says about 6.3 GB. Added `Resize-ZanOS.exe` and `boot\wubildr-bootstrap.cfg` to the "Files in this folder" list, which left them out, and fixed the indentation of the `boot\sbat.csv` line. Checked the rest: the 1.2 names and the other numbers (20 GB free, 24 GB default disk, 2 BitLocker restarts, 48-digit key, password 1, GRUB 2.14) are current.
@@ -578,7 +582,7 @@ completed changes and gives the rules for future changes and updates.
 - **Current artifacts (automatic).**
   - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `fd500fd657e92a8123c4f6b77c3124bda21cdb35ae6c96cacd96573922a2ddde`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,921,124 bytes (2853 KB), SHA-256 `0354127895ec184bb20f0bc64207fb38fe394d0791b772a997359a0c89fb2e72`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,412,232,305 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,418,232,872 bytes (9.70 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
