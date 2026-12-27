@@ -28,6 +28,17 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Top bar no longer says "Menu No items"
+
+- The desktop top bar showed **Menu No items** just after sign-in. Two causes: the Whisker Menu button had `show-button-title=true`, so the word "Menu" sat next to the ZanOS logo even though the layout comment says logo only; and the App Drawer launcher item pointed to `zanos-drawer.desktop`, which had `NoDisplay=true`, so the Xfce panel launcher rejected it and showed "No items". Set `show-button-title=false` and the App Drawer `show-label=false` in `overlay/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml` and in the ZanBar copy, and removed `NoDisplay=true` from `overlay/usr/share/applications/zanos-drawer.desktop` and the ZanBar copy. `zanos-drawer` now skips its own entry (command `zanos-drawer`) so the App Drawer grid does not list itself; the App Drawer now appears in the menu as a normal program. Checked in a QEMU boot of the rebuilt ISO: the bar shows the logo, the grid icon and the focused-app menus, with no "Menu" or "No items" text. Rebuilt `site/downloads/ZanBar.zip` with `tools/make-zanbar-zip.py`: 9,525 bytes (9 KB), SHA-256 `75fc6738fd7eed270b799380d23b6967b31883911461bb7cc86bcef71a0bdeb2`, and updated the hash on `site/download.html`.
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` on the WSL Ubuntu build host with `./build.sh rootfs` and `./build.sh pack`, so the ISO holds the fixed panel layout and desktop entry. New ISO: 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98` (was `f984f0e4a1f261d577f6aeaf98e57f37736777b8d6c3d91e8d39eb43097ebafd`). Copied it to `dist/` and `site/downloads/` (both hashes match); updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html`, `site/index.html` and `README.md` (hash and build date 27 Dec 2026). Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `iso.sha256`: 2,921,046 bytes (2.8 MB), SHA-256 `cd7db59d08fae10facc565fcc5ca5bc4b994828469dee105ab13a63966e33547`.
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the top bar fix, the Compiz recovery note, this change log and the updated docs. New source archive: 10,409,128,717 bytes (9.69 GiB); its SHA-256 `24872c22c3cc7e70924361c0930cce1a66f6b2f8b1d6421a8ee6f769ca19487e` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
+
+### Note on how to get back to Xfce after Compiz
+
+- `README.md` and `site/docs.html`: added a short note to the Compiz text. If Compiz breaks the desktop and log out is not possible, press **Ctrl+Alt+F2**, sign in, type `DISPLAY=:0 xfwm4 --replace &`, then press **Ctrl+Alt+F7**. Log out and sign in again also returns to Xfce.
+
 ### README removal note says version 1.2
 
 - `README.md`: the Zubi removal note in "Install inside Windows" said **Settings > Apps > ZanOS 1.1 (inside Windows)**. It now says **ZanOS 1.2 (inside Windows)**, the name the rebuilt `Uninstall-ZanOS.exe` writes when it registers the program. A search of the project for other `1.1` version text found none outside license names in `LICENSE.md`, IP addresses and old entries in this change log.
@@ -530,9 +541,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 26 Dec 2026, SHA-256 `f984f0e4a1f261d577f6aeaf98e57f37736777b8d6c3d91e8d39eb43097ebafd`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,044 bytes (2853 KB), SHA-256 `f9be536160c2fcd81e93341bb9ececead5c978ade0b62547e586cfbde3279578`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,397,787,272 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,921,046 bytes (2853 KB), SHA-256 `cd7db59d08fae10facc565fcc5ca5bc4b994828469dee105ab13a63966e33547`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,409,128,717 bytes (9.69 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

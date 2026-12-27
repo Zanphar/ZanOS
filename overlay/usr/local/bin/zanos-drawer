@@ -59,6 +59,9 @@ def load_apps():
                 pass
             if not info.get_commandline():
                 continue
+            # The App Drawer button opens this program; keep it out of the grid.
+            if (info.get_commandline() or "").strip() == "zanos-drawer":
+                continue
             # Settings windows are not programs; keep them out of the grid.
             categories = info.get_categories() or ""
             if "Settings" in categories or "XfceSettingsDialog" in categories:

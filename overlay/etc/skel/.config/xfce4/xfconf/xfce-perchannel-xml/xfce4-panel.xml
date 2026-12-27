@@ -36,7 +36,7 @@
     <property name="plugin-1" type="string" value="whiskermenu">
       <property name="button-title" type="string" value="Menu"/>
       <property name="button-icon" type="string" value="/usr/share/zanos/zanos-logo.png"/>
-      <property name="show-button-title" type="bool" value="true"/>
+      <property name="show-button-title" type="bool" value="false"/>
       <property name="show-button-icon" type="bool" value="true"/>
       <property name="menu-width" type="uint" value="420"/>
       <property name="menu-height" type="uint" value="560"/>
@@ -47,7 +47,7 @@
       <property name="items" type="array">
         <value type="string" value="zanos-drawer.desktop"/>
       </property>
-      <property name="show-label" type="bool" value="true"/>
+      <property name="show-label" type="bool" value="false"/>
     </property>
     <!-- Global application menu: the focused app's File/Edit/... menus. -->
     <property name="plugin-7" type="string" value="appmenu"/>

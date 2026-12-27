@@ -16,13 +16,13 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 26 Dec | Daily use and installs. | 7,377,076,224 bytes (6.87 GiB) |
+| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 27 Dec | Daily use and installs. | 7,377,076,224 bytes (6.87 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `f984f0e4a1f261d577f6aeaf98e57f37736777b8d6c3d91e8d39eb43097ebafd` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `1d03d0de7cf7376b9e245cfcb841dca8d6471c7c2263f19b438d7f0f939abb98` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
@@ -237,7 +237,7 @@ ZanOS version without checking the files first.
   Trashcan; the dock icons are locked, so the Trashcan cannot be dragged, moved,
   removed or deleted. If the dock crashes or closes, it starts again by itself. The desktop shows one folder icon, **Home**: your home folder. The top bar carries a global application menu: the focused program's File, Edit and other menus appear there, in the macOS style, instead of inside each window. The bar keeps its own dark background and light text (`~/.config/gtk-3.0/gtk.css`, panel rules only), so it stays readable with a dark theme, a light theme or automatic colors.
   File System, Trash and all other drives, media and network shares are hidden.
-- **Compiz**: the Compiz window manager with its main plugins and the CompizConfig Settings Manager are installed. Open **CompizConfig Settings Manager** in the App Drawer or the menu to pick effects, then **Compiz Start** to start Compiz in place of the Xfce window manager. Log out and sign in again to return to Xfce (xfwm4).
+- **Compiz**: the Compiz window manager with its main plugins and the CompizConfig Settings Manager are installed. Open **CompizConfig Settings Manager** in the App Drawer or the menu to pick effects, then **Compiz Start** to start Compiz in place of the Xfce window manager. Log out and sign in again to return to Xfce (xfwm4). If Compiz breaks the desktop and you cannot log out, press **Ctrl+Alt+F2**, sign in with your user name and password, type `DISPLAY=:0 xfwm4 --replace &`, then press **Ctrl+Alt+F7** to go back to the desktop with Xfce in control again.
 - **Apps**: Firefox, Thunderbird, VLC, LibreOffice Writer, Calc and Impress, Evince,
   Rhythmbox, the archive manager, Catfish, Recoll, a terminal and a disk tool.
 - **Help**: **ZanOS Welcome** in the menu or the App Drawer opens the Welcome
@@ -564,7 +564,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,397,787,272 bytes). Before it makes the archive, the script runs
+The archive is 9.69 GiB (10,409,128,717 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads
