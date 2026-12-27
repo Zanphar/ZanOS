@@ -35,4 +35,4 @@ echo "Build: $HERE/Resize-ZanOS.exe"
 rm -f "$HERE/resource-install.o" "$HERE/resource-uninstall.o" "$HERE/resource-resize.o"
 echo "Build: done"
 
-ls -l "$HERE/Install-ZanOS.exe" "$HERE/Uninstall-ZanOS.exe"
+ls -l "$HERE/Install-ZanOS.exe" "$HERE/Uninstall-ZanOS.exe" "$HERE/Resize-ZanOS.exe"

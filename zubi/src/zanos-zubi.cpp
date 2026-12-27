@@ -536,6 +536,39 @@ static void WriteTextUtf8(const std::wstring& path, const std::wstring& text)
     if (!ok) Fail(L"Could not write " + path + L": " + Win32Err(e));
 }
 
+// Read a whole text file as UTF-8 (up to 16 MB). Fail on error.
+static std::wstring ReadTextUtf8(const std::wstring& path)
+{
+    HANDLE h = CreateFileW(FsPath(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        Fail(L"Could not read " + path + L": " + LastErr());
+    }
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart < 0 || sz.QuadPart > (16 << 20)) {
+        CloseHandle(h);
+        Fail(L"Could not read " + path + L": the file is too large.");
+    }
+    std::string bytes((size_t)sz.QuadPart, '\0');
+    size_t got = 0;
+    while (got < bytes.size()) {
+        DWORD n = 0;
+        DWORD want = (DWORD)std::min<size_t>(bytes.size() - got, (size_t)1 << 20);
+        if (!ReadFile(h, &bytes[got], want, &n, nullptr) || n == 0) break;
+        got += n;
+    }
+    DWORD e = GetLastError();
+    CloseHandle(h);
+    if (got != bytes.size()) {
+        Fail(L"Could not read " + path + L": " + Win32Err(e));
+    }
+    if (bytes.size() >= 3 && (unsigned char)bytes[0] == 0xEF &&
+        (unsigned char)bytes[1] == 0xBB && (unsigned char)bytes[2] == 0xBF) {
+        bytes.erase(0, 3);
+    }
+    return BytesToWide(bytes);
+}
+
 // ------------------------------------------------------------
 //  Registry helpers
 // ------------------------------------------------------------
@@ -3806,23 +3839,53 @@ static LRESULT CALLBACK ZubiMainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 
 static long long ReadConfigSizeMB(const std::wstring& path)
 {
+    if (!FileExists(path)) return 0;
+    std::wstring text;
+    try { text = ReadTextUtf8(path); } catch (...) { return 0; }
     long long size = 0;
-    std::wifstream in(path.c_str());
+    std::wstringstream ss(text);
     std::wstring line;
-    while (std::getline(in, line)) {
+    while (std::getline(ss, line)) {
         line = Trim(line);
         if (line.rfind(L"size_mb=", 0) == 0) {
-            std::wstring v = line.substr(8);
-            try { size = std::stoll(v); } catch (...) { size = 0; }
+            std::wstring v = Trim(line.substr(8));
+            try {
+                size_t used = 0;
+                long long n = std::stoll(v, &used);
+                size = (used == v.size() && n > 0) ? n : 0;
+            } catch (...) { size = 0; }
         }
     }
     return size;
 }
 
+// Current ZanOS disk size in GB: from root.disk when it exists, else from
+// zubi.conf (before the first start). Returns 0 when neither is found.
+static long long DiskSizeGB(const std::wstring& installDir)
+{
+    std::wstring disk = JoinPath(JoinPath(installDir, L"disks"), L"root.disk");
+    if (FileExists(disk)) {
+        uint64_t bytes = FileSizeOf(disk);
+        if (bytes > 0) return (long long)((bytes + (1ULL << 30) - 1) >> 30);
+    }
+    long long mb = ReadConfigSizeMB(JoinPath(installDir, L"zubi.conf"));
+    if (mb > 0) return (mb + 1023) / 1024;
+    return 0;
+}
+
+static std::wstring DriveRootOf(const std::wstring& path)
+{
+    std::wstring p = FullPath(path);
+    if (p.size() >= 2 && p[1] == L':' &&
+        ((p[0] >= L'A' && p[0] <= L'Z') || (p[0] >= L'a' && p[0] <= L'z'))) {
+        return std::wstring(1, p[0]) + L":";
+    }
+    return L"C:";
+}
+
 static void WriteTextFileUtf8(const std::wstring& path, const std::wstring& text)
 {
-    std::wofstream out(path.c_str(), std::ios::trunc);
-    out << text;
+    WriteTextUtf8(path, text);
 }
 
 
@@ -3881,95 +3944,123 @@ struct ResizeLock {
 
 static void UpdateConfigAtomic(const std::wstring& conf, long long newSizeGB)
 {
-    std::vector<std::wstring> lines;
-    std::wifstream in(conf.c_str());
-    std::wstring line;
+    std::wstring text = ReadTextUtf8(conf);
+    std::wstring out;
     bool found = false;
-    while (std::getline(in, line)) {
-        std::wstring t = Trim(line);
-        if (t.rfind(L"size_mb=", 0) == 0) {
-            lines.push_back(L"size_mb=" + std::to_wstring(newSizeGB * 1024));
+    size_t pos = 0;
+    while (pos <= text.size()) {
+        size_t nl = text.find(L'\n', pos);
+        bool last = (nl == std::wstring::npos);
+        std::wstring line = last ? text.substr(pos) : text.substr(pos, nl - pos);
+        bool cr = !line.empty() && line.back() == L'\r';
+        std::wstring plain = cr ? line.substr(0, line.size() - 1) : line;
+        if (Trim(plain).rfind(L"size_mb=", 0) == 0) {
+            out += L"size_mb=" + std::to_wstring(newSizeGB * 1024);
+            if (cr) out += L"\r";
+            out += L"\n";
             found = true;
         } else {
-            lines.push_back(line);
+            out += line;
+            if (!last) out += L"\n";
         }
+        if (last) break;
+        pos = nl + 1;
     }
-    in.close();
-    if (!found) lines.push_back(L"size_mb=" + std::to_wstring(newSizeGB * 1024));
-
-    std::wstring content;
-    for (auto& l : lines) content += l + L"\n";
-
+    if (!found) {
+        if (!out.empty() && out.back() != L'\n') out += L"\n";
+        out += L"size_mb=" + std::to_wstring(newSizeGB * 1024) + L"\n";
+    }
     std::wstring tmp = conf + L".tmp";
-    WriteTextUtf8(tmp, content);
+    WriteTextUtf8(tmp, out);
     if (!MoveFileExW(FsPath(tmp).c_str(), FsPath(conf).c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
         DeleteFileW(FsPath(tmp).c_str());
-        Fail(L"Could not update " + conf + L": " + LastErr());
+        Fail(L"Could not update " + conf + L": " + Win32Err(e));
     }
 }
 
-// Perform the resize. Throws ZubiError on failure. dryRun only checks.
-static void DoResize(const std::wstring& installDir, long long current, long long newSize, bool dryRun)
+// Perform the resize. Returns true when root.disk grew and ZanOS must grow
+// the file system on the next start; returns false when only the saved size
+// changed (ZanOS has not had its first start yet). Throws ZubiError on failure.
+// dryRun only checks.
+static bool DoResize(const std::wstring& installDir, long long current, long long newSize, bool dryRun)
 {
     if (newSize < 20) {
         Fail(L"The ZanOS disk must be at least 20 GB.");
     }
-    if (newSize < current) {
-        Fail(L"Shrinking is not supported. Pick " + std::to_wstring(current) + L" GB or more.");
-    }
 
     std::wstring disk = JoinPath(JoinPath(installDir, L"disks"), L"root.disk");
     std::wstring conf = JoinPath(installDir, L"zubi.conf");
-
-    // Free-space check (before touching anything).
-    DriveInfo di = GetDriveInfo(L"C:");
-    long long extra = newSize - current;
-    if (extra < 0) extra = 0;
-    unsigned long long needed = (unsigned long long)(extra + 1) * (1ULL << 30);
-    if (di.freeBytes < needed) {
-        Fail(L"Not enough free space on C:. Need " + std::to_wstring(extra + 1) + L" GB more.");
+    bool hasDisk = FileExists(disk);
+    bool hasConf = FileExists(conf);
+    if (!hasDisk && !hasConf) {
+        Fail(L"ZanOS was not found in " + installDir + L". Install ZanOS first.");
     }
 
-    if (dryRun) return;
+    long long actual = DiskSizeGB(installDir);
+    if (actual <= 0) actual = current;
+    if (actual <= 0) actual = 20;
+    if (newSize < actual) {
+        Fail(L"Shrinking is not supported. Pick " + std::to_wstring(actual) + L" GB or more.");
+    }
 
-    // Lock before mutating.
+    // Free-space check on the drive that holds the install, before changes.
+    if (hasDisk) {
+        std::wstring drive = DriveRootOf(installDir);
+        DriveInfo di = GetDriveInfo(drive);
+        long long extra = newSize - actual;
+        if (extra < 0) extra = 0;
+        unsigned long long needed = (unsigned long long)(extra + 1) * (1ULL << 30);
+        if (di.exists && di.totalBytes > 0 && di.freeBytes < needed) {
+            Fail(L"Not enough free space on " + drive + L". Need " +
+                 std::to_wstring(extra + 1) + L" GB more.");
+        }
+    }
+
+    if (dryRun) return hasDisk;
+
+    // Lock before changing anything.
     ResizeLock lock(installDir);
     if (!lock.acquired) {
         Fail(L"Another resize is already running (lock file: " + JoinPath(installDir, L"resize.lock") + L").");
     }
 
-    // Grow root.disk.
-    if (FileExists(disk)) {
-        HANDLE h = CreateFileW(FsPath(disk).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (h == INVALID_HANDLE_VALUE) {
-            Fail(L"Could not open " + disk + L": " + LastErr());
-        }
-        LARGE_INTEGER li;
-        li.QuadPart = newSize * (1LL << 30);
-        bool ok = SetFilePointerEx(h, li, nullptr, FILE_BEGIN) && SetEndOfFile(h);
-        DWORD e = GetLastError();
-        if (ok) {
-            // Verify the new size.
+    // Grow root.disk when the first start has already made it.
+    if (hasDisk) {
+        uint64_t want = (uint64_t)newSize * (1ULL << 30);
+        uint64_t have = FileSizeOf(disk);
+        if (have < want) {
+            HANDLE h = CreateFileW(FsPath(disk).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                                   OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) {
+                Fail(L"Could not open " + disk + L": " + LastErr());
+            }
+            LARGE_INTEGER li;
+            li.QuadPart = (LONGLONG)want;
+            bool ok = SetFilePointerEx(h, li, nullptr, FILE_BEGIN) && SetEndOfFile(h);
+            DWORD e = GetLastError();
             CloseHandle(h);
-            if (FileSizeOf(disk) < (unsigned long long)newSize * (1ULL << 30)) {
+            if (!ok) {
+                Fail(L"Could not resize " + disk + L": " + Win32Err(e));
+            }
+            if (FileSizeOf(disk) < want) {
                 Fail(L"Could not verify the new size of " + disk + L".");
             }
-        } else {
-            CloseHandle(h);
-            Fail(L"Could not resize " + disk + L": " + Win32Err(e));
         }
     }
 
-    // Atomic config update.
-    if (FileExists(conf)) {
+    // Update the saved size while zubi.conf is still there (first start).
+    if (hasConf) {
         UpdateConfigAtomic(conf, newSize);
     }
 
-    // Write the pending marker.
-    std::wstring marker = JoinPath(installDir, L"resize.pending");
-    WriteTextFileUtf8(marker, std::to_wstring(newSize));
+    // Tell ZanOS to grow its file system on the next start.
+    if (hasDisk) {
+        std::wstring marker = JoinPath(installDir, L"resize.pending");
+        WriteTextUtf8(marker, std::to_wstring(newSize));
+    }
+    return hasDisk;
 }
 
 static LRESULT CALLBACK ResizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -4065,13 +4156,16 @@ static LRESULT CALLBACK ResizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 MessageBoxW(hwnd, L"The size is already that value. Nothing to do.", L"Resize ZanOS", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
+            bool grew = false;
             try {
-                DoResize(g_resizeInstallDir, g_resizeCurrent, newSize, false);
+                grew = DoResize(g_resizeInstallDir, g_resizeCurrent, newSize, false);
             } catch (const ZubiError& e) {
                 MessageBoxW(hwnd, e.msg.c_str(), L"Resize ZanOS", MB_OK | MB_ICONERROR);
                 return 0;
             }
-            std::wstring msg = L"ZanOS resized to " + std::to_wstring(newSize) + L" GB.\nIts file system will grow on the next start.";
+            std::wstring msg = grew
+                ? L"ZanOS resized to " + std::to_wstring(newSize) + L" GB.\nIts file system will grow on the next start."
+                : L"ZanOS disk size set to " + std::to_wstring(newSize) + L" GB.\nZanOS will make root.disk at this size on its first start.";
             MessageBoxW(hwnd, msg.c_str(), L"Resize ZanOS", MB_OK | MB_ICONINFORMATION);
             DestroyWindow(hwnd);
         }
@@ -4192,6 +4286,82 @@ static int RunSelfTestResize()
     Check(ReadResultValue(L"", L"status").empty(), "read missing result value");
     std::wstring cfg = MakeZubiConfig(L"alice", L"Alice Smith", L"alice-pc", L"s3cret=", 24576);
     Check(cfg.find(L"size_mb=24576\n") != std::wstring::npos, "config size line");
+
+    // Read and change an install before the first start (zubi.conf only).
+    {
+        wchar_t tmpRoot[MAX_PATH + 1];
+        DWORD tn = GetTempPathW(MAX_PATH, tmpRoot);
+        std::wstring base = tn > 0 ? std::wstring(tmpRoot, tn) : L".";
+        std::wstring dir = JoinPath(base, L"zanos-resize-selftest-" + std::to_wstring(GetCurrentProcessId()));
+        TryDeleteTree(dir);
+        MakeDirs(JoinPath(dir, L"disks"));
+        std::wstring conf = JoinPath(dir, L"zubi.conf");
+        WriteTextUtf8(conf, MakeZubiConfig(L"alice", L"J\u00e9r\u00f4me", L"alice-pc", L"p\u00e4ss=", 24 * 1024));
+        Check(ReadConfigSizeMB(conf) == 24576, "read config size in MB");
+        Check(DiskSizeGB(dir) == 24, "read config size in GB");
+        bool grew = DoResize(dir, 24, 30, false);
+        Check(!grew, "resize before first start changes config only");
+        Check(ReadConfigSizeMB(conf) == 30 * 1024, "write new config size");
+        std::wstring text = ReadTextUtf8(conf);
+        Check(text.find(L"fullname=J\u00e9r\u00f4me\n") != std::wstring::npos, "keep UTF-8 full name");
+        Check(text.find(L"password=p\u00e4ss=\n") != std::wstring::npos, "keep UTF-8 password");
+        Check(text.find(L"username=alice\n") != std::wstring::npos &&
+                  text.find(L"hostname=alice-pc\n") != std::wstring::npos,
+              "keep other config lines");
+        Check(!FileExists(JoinPath(dir, L"resize.pending")), "no pending marker before first start");
+        Check(!FileExists(JoinPath(JoinPath(dir, L"disks"), L"root.disk")), "no disk made before first start");
+        bool threwShrink = false;
+        try { DoResize(dir, 30, 24, true); } catch (const ZubiError&) { threwShrink = true; }
+        Check(threwShrink, "reject shrink");
+        bool threwMissing = false;
+        try { DoResize(JoinPath(dir, L"missing"), 24, 30, true); } catch (const ZubiError&) { threwMissing = true; }
+        Check(threwMissing, "reject missing install");
+        TryDeleteTree(dir);
+    }
+
+    // Grow an existing root.disk (a sparse test file uses almost no space).
+    {
+        wchar_t tmpRoot[MAX_PATH + 1];
+        DWORD tn = GetTempPathW(MAX_PATH, tmpRoot);
+        std::wstring base = tn > 0 ? std::wstring(tmpRoot, tn) : L".";
+        std::wstring dir = JoinPath(base, L"zanos-resize-selftest-disk-" + std::to_wstring(GetCurrentProcessId()));
+        TryDeleteTree(dir);
+        MakeDirs(JoinPath(dir, L"disks"));
+        std::wstring disk = JoinPath(JoinPath(dir, L"disks"), L"root.disk");
+        const uint64_t baseBytes = 20ULL << 30;
+        bool made = false;
+        HANDLE h = CreateFileW(FsPath(disk).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            DWORD bytes = 0;
+            DeviceIoControl(h, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &bytes, nullptr);
+            LARGE_INTEGER li;
+            li.QuadPart = (LONGLONG)baseBytes;
+            made = SetFilePointerEx(h, li, nullptr, FILE_BEGIN) && SetEndOfFile(h);
+            CloseHandle(h);
+        }
+        if (made && FileSizeOf(disk) == baseBytes) {
+            Check(DiskSizeGB(dir) == 20, "read disk size in GB");
+            DriveInfo di = GetDriveInfo(DriveRootOf(dir));
+            if (di.exists && di.totalBytes > 0 && di.freeBytes >= (3ULL << 30)) {
+                bool grew = DoResize(dir, 20, 21, false);
+                Check(grew, "resize grows root.disk");
+                Check(FileSizeOf(disk) == (21ULL << 30), "root.disk has the new size");
+                std::wstring pend = JoinPath(dir, L"resize.pending");
+                Check(FileExists(pend) && Trim(ReadTextUtf8(pend)) == L"21", "write pending size in GB");
+                Check(DiskSizeGB(dir) == 21, "read new disk size in GB");
+                bool threwShrink = false;
+                try { DoResize(dir, 21, 20, true); } catch (const ZubiError&) { threwShrink = true; }
+                Check(threwShrink, "reject shrink after grow");
+            } else {
+                OutLine(L"SKIP disk growth test (not enough free space on the temp drive).");
+            }
+        } else {
+            OutLine(L"SKIP disk growth test (could not make a sparse test file).");
+        }
+        TryDeleteTree(dir);
+    }
+
     if (g_selfTestFails > 0) {
         OutLine(L"Self-test failed: " + std::to_wstring(g_selfTestFails) + L" check(s).");
         return 1;
@@ -4200,15 +4370,26 @@ static int RunSelfTestResize()
     return 0;
 }
 
+static std::wstring ResolveInstallDir(int argc, wchar_t** argv)
+{
+    std::wstring dir = L"C:\\ZanOS";
+    std::wstring s;
+    if (RegGetString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ZanOS\\Zubi", L"InstallDir", s)) dir = s;
+    for (int i = 1; i < argc; ++i) {
+        if (IEquals(argv[i], L"--install-dir") && i + 1 < argc && argv[i + 1][0]) {
+            dir = FullPath(argv[i + 1]);
+        }
+    }
+    return dir;
+}
+
 static int RunResizeUtility(int argc, wchar_t** argv)
 {
     if (HasArg(argc, argv, L"--selftest")) {
         return RunSelfTestResize();
     }
     if (HasArg(argc, argv, L"--verify")) {
-        std::wstring installDir = L"C:\\ZanOS";
-        std::wstring s;
-        if (RegGetString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ZanOS\\Zubi", L"InstallDir", s)) installDir = s;
+        std::wstring installDir = ResolveInstallDir(argc, argv);
         std::wstring report;
         bool ok = VerifyResizeGrowth(installDir, report);
         OutLine(report);
@@ -4219,6 +4400,7 @@ static int RunResizeUtility(int argc, wchar_t** argv)
         OutLine(L"");
         OutLine(L"  Resize-ZanOS.exe [options]");
         OutLine(L"    --size-gb N           New disk size in GB, 20 or more.");
+        OutLine(L"    --install-dir PATH    Zubi install folder (default: saved folder or C:\\ZanOS).");
         OutLine(L"    --dry-run             Check the resize; change nothing.");
         OutLine(L"    --verify              Check that root.disk and the file system grew after reboot.");
         OutLine(L"    --selftest            Test the program itself; change nothing.");
@@ -4226,15 +4408,10 @@ static int RunResizeUtility(int argc, wchar_t** argv)
         return 0;
     }
 
-    std::wstring installDir = L"C:\\ZanOS";
-    std::wstring s;
-    if (RegGetString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ZanOS\\Zubi", L"InstallDir", s)) installDir = s;
+    std::wstring installDir = ResolveInstallDir(argc, argv);
     g_resizeInstallDir = installDir;
 
-    std::wstring conf = JoinPath(installDir, L"zubi.conf");
-    std::wstring disk = JoinPath(JoinPath(installDir, L"disks"), L"root.disk");
-    long long current = ReadConfigSizeMB(conf);
-    if (current <= 0 && FileExists(disk)) current = (long long)(FileSizeOf(disk) >> 30);
+    long long current = DiskSizeGB(installDir);
     if (current <= 0) current = 24;
     g_resizeCurrent = current;
 
@@ -4268,13 +4445,16 @@ static int RunResizeUtility(int argc, wchar_t** argv)
             MessageBoxW(nullptr, m.c_str(), L"Resize ZanOS", MB_OK | MB_ICONINFORMATION);
             return 0;
         }
+        bool grew = false;
         try {
-            DoResize(installDir, current, cliSize, false);
+            grew = DoResize(installDir, current, cliSize, false);
         } catch (const ZubiError& e) {
             MessageBoxW(nullptr, e.msg.c_str(), L"Resize ZanOS", MB_OK | MB_ICONERROR);
             return 1;
         }
-        std::wstring m = L"ZanOS resized to " + std::to_wstring(cliSize) + L" GB.\nIts file system will grow on the next start.";
+        std::wstring m = grew
+            ? L"ZanOS resized to " + std::to_wstring(cliSize) + L" GB.\nIts file system will grow on the next start."
+            : L"ZanOS disk size set to " + std::to_wstring(cliSize) + L" GB.\nZanOS will make root.disk at this size on its first start.";
         MessageBoxW(nullptr, m.c_str(), L"Resize ZanOS", MB_OK | MB_ICONINFORMATION);
         return 0;
     }

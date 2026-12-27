@@ -18,13 +18,13 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 27 Dec | Daily use and installs. | 7,377,076,224 bytes (6.87 GiB) |
+| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 27 Dec | Daily use and installs. | 7,384,301,568 bytes (6.88 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `e9f708415b3c5ed46ee41bad43838b6402aea90bcada5937604e5f9b44dd3c4d` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `6fefe05e611cd0bf244c74c5bc5babf3aafc0872706f4b13a1c30d364f4d5960` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
@@ -185,9 +185,12 @@ Notes:
   `Install-ZanOS.exe --diagnose` writes a diagnostics file (BitLocker, boot
   entries, Zubi logs) without changes; run it as administrator.
   `Uninstall-ZanOS.exe --dry-run` shows what a removal would do.
-- `Resize-ZanOS.exe` grows the ZanOS disk after install: it enlarges
-  `C:\ZanOS\disks\root.disk`, updates the saved size, and ZanOS grows its
-  file system to match on the next start. Shrinking is not supported.
+- `Resize-ZanOS.exe` changes the size of the ZanOS disk. It reads
+  `C:\ZanOS\disks\root.disk`, grows it and writes the new size in
+  `C:\ZanOS\resize.pending`, and ZanOS grows its file system to match on the
+  next start. Before the first start it sets the size in `C:\ZanOS\zubi.conf`,
+  and the first start makes `root.disk` at that size. It also ships on the
+  ZanOS ISO in `zubi/`. Shrinking is not supported.
 - If BitLocker protection is on for the Windows drive, `Install-ZanOS.exe`
   turns it off for 2 restarts before it changes the boot entry; Windows turns
   it on again by itself after the next Windows starts. This stops the
@@ -575,7 +578,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,390,884,541 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,391,569,599 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads

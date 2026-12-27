@@ -15,7 +15,7 @@ Install-ZanOS.exe from there. You do not need to unpack the ZIP.
 What you need
 -------------
 - Windows 10 or 11 on a 64-bit PC, with BIOS or UEFI start.
-- The ZanOS 1.2 Workstation & Server Edition ISO file (6.87 GiB, 7,377,076,224 bytes).
+- The ZanOS 1.2 Workstation & Server Edition ISO file (6.88 GiB, 7,384,301,568 bytes).
 - 20 GB or more free space on the Windows drive (C:). The default ZanOS disk
   is 24 GB. You can pick 20 GB or more. The installer needs the disk size plus
   1 GB free while it copies.
@@ -103,9 +103,12 @@ this update asks you to enrol the new MOK.cer in the same way.
 
 Notes and limits
 ----------------
-- Resize-ZanOS.exe (in the Zubi folder) changes the size of the ZanOS disk
-  after install. It grows root.disk on Windows and ZanOS grows its file system
-  on the next start.
+- Resize-ZanOS.exe (in the Zubi folder, also on the ZanOS ISO) changes the
+  size of the ZanOS disk. It reads root.disk on the Windows disk. It grows
+  root.disk and writes the new size for ZanOS to grow its file system on the
+  next start. Before the first start, it changes the disk size in
+  C:\ZanOS\zubi.conf and the first start makes root.disk at that size.
+  Run "Resize-ZanOS.exe --help" for the options.
 - The ZanOS system is one file: C:\ZanOS\disks\root.disk. It starts small on
   the Windows disk and grows as you add files in ZanOS. Keep free space on
   C: for it.

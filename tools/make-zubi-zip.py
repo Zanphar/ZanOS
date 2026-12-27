@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build site/downloads/ZanOS-Zubi.zip and its .sha256 file from zubi/.
 
-The ZIP holds the two self-contained Windows programs (Install-ZanOS.exe and
-Uninstall-ZanOS.exe), their boot files, build-boot.sh, README.txt,
-iso.sha256 and LICENSE.md, under the folder ZanOS-Zubi/.
+The ZIP holds the three self-contained Windows programs (Install-ZanOS.exe,
+Uninstall-ZanOS.exe and Resize-ZanOS.exe), their boot files, build-boot.sh,
+README.txt, iso.sha256 and LICENSE.md, under the folder ZanOS-Zubi/.
 """
 import hashlib
 import os

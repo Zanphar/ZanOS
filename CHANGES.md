@@ -28,6 +28,20 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Source archive rebuilt with the Resize-ZanOS changes
+
+- Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the fixed `zubi/src/zanos-zubi.cpp`, the rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe`, the updated `build.sh`, `zubi/README.txt`, `README.md`, `site/docs.html`, `site/download.html`, `site/index.html`, the new `zubi/iso.sha256` and this change log. The new source archive size is 10,391,569,599 bytes (9.68 GiB); its SHA-256 `2ed1136c5113994484928ea0eed826232ee831233059bdc7b305ed8f0ba6870c` is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256` (the archive cannot hold its own final hash). Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
+
+### Resize-ZanOS reads and changes a Zubi install correctly
+
+- `zubi/src/zanos-zubi.cpp`: fixed `Resize-ZanOS.exe`. It read `size_mb` from `C:\ZanOS\zubi.conf` as MB but used it as GB, so the window showed a wrong size and refused every resize as "shrinking". It now reads the size from `C:\ZanOS\disks\root.disk`, and from `zubi.conf` only before the first start (the first start removes `zubi.conf`). It writes the new size to `zubi.conf` when that file exists, grows `root.disk` when it exists, and writes `C:\ZanOS\resize.pending` only when `root.disk` grew. It now checks free space on the drive that holds the install, not always C:. Config read and write use UTF-8, so the full name and password keep their characters, and the config update replaces only the `size_mb=` line. It fails with a clear message when `root.disk` and `zubi.conf` are both missing. Added `--install-dir PATH` for a different Zubi folder. Expanded the `Resize-ZanOS.exe --selftest` checks to read, change and grow a test install (the disk test uses a sparse file). Rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe` with `bash zubi/build-zubi.sh`; the resize self-test passes.
+- `README.md`, `zubi/README.txt`, `site/docs.html`: updated the resize notes for the size file, growth marker, first start and the copy of `Resize-ZanOS.exe` on the ISO.
+
+### Resize-ZanOS on the ZanOS ISO
+
+- `build.sh`: the ISO `zubi/` folder now also gets `Resize-ZanOS.exe`; it was left out before. The ISO build checks for all three programs. `zubi/build-zubi.sh` lists all three output files. `tools/make-zubi-zip.py` docstring names all three programs.
+- Rebuilt `ZanOS-1.2-amd64-workstation-server.iso` with `./build.sh pack` (the system image was unchanged; the ISO was rewritten with the new `zubi/` files). New ISO: 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `6fefe05e611cd0bf244c74c5bc5babf3aafc0872706f4b13a1c30d364f4d5960` (was `e9f708415b3c5ed46ee41bad43838b6402aea90bcada5937604e5f9b44dd3c4d`). Checked with `xorriso` that the ISO `zubi/` folder holds `Resize-ZanOS.exe` (SHA-256 `456a2e10b54ea49910771cb44112f46745b73269b96d2a425d2cc7ff39131b6b`, same as the rebuilt program) and the updated `README.txt`. Copied it to `dist/` and `site/downloads/` (both hashes match); updated `dist/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.2-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html`, `site/index.html`, `README.md` and `zubi/README.txt` (size 6.88 GiB, 7,384,301,568 bytes). Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new programs and `iso.sha256`: 2,937,336 bytes (2.8 MB), SHA-256 `252c9afa6da20488fe62fc90881b705ddce75195e67ce0bab19e0321b891c789`. Updated the Zubi hash on `site/download.html` and the Zubi asset on the GitHub release. `tools/check-site-hashes.sh` reports OK.
+
 ### Source archive rebuilt with the new screenshots
 
 - Rebuilt `site/downloads/ZanOS-1.2-source.tar.gz` with `bash distro.sh`, so the archive holds the new screenshots (`shots/zanos-desktop.png`, `shots/app-drawer.png`, `shots/menu-bar.png`), the new site pictures (`site/img/desktop.jpg`, `site/img/drawer.jpg`), the new installer slide `assets/installer-slide-2.png`, the new ISO hash in `site/download.html` and `README.md`, this change log and the updated docs. The new source archive size is 10,390,884,541 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256` (the archive cannot hold its own final hash). Updated the hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass.
@@ -592,9 +606,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,377,076,224 bytes (6.87 GiB), built 27 Dec 2026, SHA-256 `e9f708415b3c5ed46ee41bad43838b6402aea90bcada5937604e5f9b44dd3c4d`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,921,124 bytes (2853 KB), SHA-256 `313b6cdae0dc94ba4ec9886200fd9e5482e84cb6402eb81c67a917fbaf719723`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,390,884,541 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `6fefe05e611cd0bf244c74c5bc5babf3aafc0872706f4b13a1c30d364f4d5960`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,937,336 bytes (2868 KB), SHA-256 `252c9afa6da20488fe62fc90881b705ddce75195e67ce0bab19e0321b891c789`.
+  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,391,569,599 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

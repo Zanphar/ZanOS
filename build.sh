@@ -1455,12 +1455,14 @@ EOS
   rm -f "$ISO_DIR/MOK.key" "$ISO_DIR/MOK.pem"
 
   # The Zubi programs and boot files ship on the ISO in the folder /zubi, so
-  # a Windows user can install ZanOS inside Windows from the ISO itself.
-  if [ -f "$HERE/zubi/Install-ZanOS.exe" ] && [ -f "$HERE/zubi/Uninstall-ZanOS.exe" ]; then
+  # a Windows user can install, remove and resize ZanOS from the ISO itself.
+  if [ -f "$HERE/zubi/Install-ZanOS.exe" ] && [ -f "$HERE/zubi/Uninstall-ZanOS.exe" ] &&
+     [ -f "$HERE/zubi/Resize-ZanOS.exe" ]; then
     msg "Adding the Zubi programs to the ISO (zubi/)"
     rm -rf "$ISO_DIR/zubi"
     mkdir -p "$ISO_DIR/zubi/boot"
     cp -f "$HERE/zubi/Install-ZanOS.exe" "$HERE/zubi/Uninstall-ZanOS.exe" \
+          "$HERE/zubi/Resize-ZanOS.exe" \
           "$HERE/zubi/README.txt" "$HERE/zubi/build-boot.sh" "$ISO_DIR/zubi/"
     if [ -f "$HERE/LICENSE.md" ]; then
       cp -f "$HERE/LICENSE.md" "$ISO_DIR/zubi/LICENSE.md"
@@ -1474,7 +1476,7 @@ EOS
           "$ISO_DIR/zubi/boot/"
     ok "Zubi programs added to the ISO in zubi/"
   else
-    warn "zubi/Install-ZanOS.exe or zubi/Uninstall-ZanOS.exe is missing; run zubi/build-zubi.sh; the ISO will not include Zubi"
+    warn "zubi/Install-ZanOS.exe, Uninstall-ZanOS.exe or Resize-ZanOS.exe is missing; run zubi/build-zubi.sh; the ISO will not include Zubi"
   fi
 
   # Shim looks for MokManager in the UEFI boot image; add it so Secure Boot
