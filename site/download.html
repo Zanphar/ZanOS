@@ -145,22 +145,22 @@
         <header>
           <div>
             <h2>Source code</h2>
-            <p class="desc" style="margin-top:8px">The complete ZanOS source: build scripts, package list, overlay files, patches, assets, checks and the web site, plus the source code of the software in the image (the Debian source packages for every installed package, and the extra layers: Darling, bsdulator, FreeBSD base, Zig, Freebuff, VSCodium, VS Code and the WhiteSur themes). The archive is 9.68 GiB (10,390,914,018 bytes). To build the image again, unpack it and run <b>build.sh all</b> as root in WSL2 Ubuntu or on Linux. To make this archive again, run <b>distro.sh</b> (Linux, WSL or Git Bash) or <b>distro.bat</b> (Windows) in the project folder; the script downloads any missing software sources from <b>tools/os-sources.tsv</b> first.</p>
+            <p class="desc" style="margin-top:8px">The complete ZanOS source: build scripts, package list, overlay files, patches, assets, checks and the web site, plus the source code of the software in the image (the Debian source packages for every installed package, and the extra layers: Darling, bsdulator, FreeBSD base, Zig, Freebuff, VSCodium, VS Code and the WhiteSur themes). The archive is 9.68 GiB (10,390,917,401 bytes). To build the image again, unpack it and run <b>build.sh all</b> as root in WSL2 Ubuntu or on Linux. To make this archive again, run <b>distro.sh</b> (Linux, WSL or Git Bash) or <b>distro.bat</b> (Windows) in the project folder; the script downloads any missing software sources from <b>tools/os-sources.tsv</b> first.</p>
           </div>
         </header>
 
         <div class="iso-meta">
           <div><span>File</span><b>ZanOS-1.3-source.tar.gz</b></div>
           <div><span>Includes</span><b>Build scripts, overlay, patches, assets, tools, web site, software sources</b></div>
-          <div><span>Size</span><b>9.68 GiB &middot; 10,390,914,018 bytes</b></div>
+          <div><span>Size</span><b>9.68 GiB &middot; 10,390,917,401 bytes</b></div>
           <div><span>Needs</span><b>Linux or WSL2 Ubuntu to build</b></div>
         </div>
 
         <div class="hash-block">
           <span style="font-size:12px;color:var(--dim)">SHA-256</span>
           <div class="hash-row">
-            <code id="source-hash">e8686eccddb1d5ba73a43d3af74a7c77561596fcab45c5a3fe104f0b01d5eb33</code>
-            <button class="copy" type="button" data-copy="e8686eccddb1d5ba73a43d3af74a7c77561596fcab45c5a3fe104f0b01d5eb33" id="source-hash-copy">Copy</button>
+            <code id="source-hash">fcd54849999d56fc1fb41194b8b82c955d896a24a5d3b3732326a487e39d97cd</code>
+            <button class="copy" type="button" data-copy="fcd54849999d56fc1fb41194b8b82c955d896a24a5d3b3732326a487e39d97cd" id="source-hash-copy">Copy</button>
           </div>
         </div>
 
@@ -183,6 +183,7 @@
         <h2>What is new in 1.3</h2>
       </div>
       <div class="grid-2">
+        <div class="card reveal"><h3>AMD CPU start fix</h3><p>Every ZanOS start image now carries the CPU microcode for AMD and Intel CPUs. Before, the build PC's Intel CPU made the microcode hook leave the AMD updates out, so AMD PCs started without them. The Zubi start also shows its messages and errors on the screen, and says when AMD RAID or Intel RST/VMD hides the Windows disk.</p></div>
         <div class="card reveal"><h3>Compiz desktop effects</h3><p>Compiz and the CompizConfig Settings Manager are installed. Open <b>CompizConfig Settings Manager</b> to pick effects such as wobbly windows or the desktop cube, then open <b>Compiz Start</b>. Log out and sign in again, or use the recovery steps in the guide, to return to Xfce.</p></div>
         <div class="card reveal"><h3>ZanOS installer look</h3><p>The ZanOS Installer and every Calamares page use the dark ZanOS look with the purple accent and the ZanOS logo. The welcome text, slides and boot menus say ZanOS 1.3, with no Debian text or art.</p></div>
         <div class="card reveal"><h3>ZanOS logo at sign-in</h3><p>The login window shows the ZanOS logo as the user picture instead of the Debian swirl.</p></div>

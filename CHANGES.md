@@ -30,6 +30,7 @@ completed changes and gives the rules for future changes and updates.
 
 ### AMD CPU start and AMD microcode in the start image
 
+- `site/download.html`: added an "AMD CPU start fix" card to the "What is new in 1.3" list. Rebuilt `site/downloads/ZanOS-1.3-source.tar.gz` with `bash distro.sh` in WSL so the archive holds the new card, the updated hash on the download page and this note. The new size and hash are in the automatic block below and in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
 - `overlay/etc/default/amd64-microcode` (new): sets `AMD64UCODE_INITRAMFS=early`, so `update-initramfs` always puts the AMD CPU microcode (`kernel/x86/microcode/AuthenticAMD.bin`) into every start image. With the package default (`auto`), the `amd64_microcode` hook looks at the CPU of the build PC, saw the Intel CPU of this PC and left the AMD updates out. The start images of earlier builds held only `GenuineIntel.bin`, so AMD CPUs started without microcode updates; a test boot with an AMD CPU model showed `Speculative Return Stack Overflow: Vulnerable: Safe RET, no microcode`. `overlay/etc/default/intel-microcode` (new): sets `IUCODE_TOOL_INITRAMFS=early` and `IUCODE_TOOL_SCANCPUS=no`, so the Intel microcode for all processor models is in every start image, also when the image is built on an AMD PC.
 - `build.sh`: after `update-initramfs`, the rootfs step now checks every `/boot/initrd.img-*` for `kernel/x86/microcode/AuthenticAMD.bin` and `GenuineIntel.bin` and prints `ok` or a warning for each.
 - `overlay/usr/local/sbin/zanos-zubi-update-grub`: removed `quiet splash $vt_handoff` from the Zubi boot menu it writes, so the "ZanOS Zubi" messages and the error text show on the screen when a Zubi start fails instead of only the shell prompt. `zubi/boot/install.cfg` (first start) had no quiet or splash already.
@@ -648,7 +649,7 @@ completed changes and gives the rules for future changes and updates.
 - **Current artifacts (automatic).**
   - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `21fe78b8253464b5729538f7754ddc30c6f611cae5761cf2317d8a862b38b500`.
   - Zubi package: `ZanOS-Zubi.zip`, 2,946,180 bytes (2877 KB), SHA-256 `b40a7bf3df1d9d363ef915aa2a8fb50bf405c986836564e7ad363d1fece49edd`.
-  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,914,018 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
+  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,917,401 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
