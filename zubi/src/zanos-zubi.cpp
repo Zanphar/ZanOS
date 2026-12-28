@@ -456,22 +456,46 @@ static void CopyOneFile(const std::wstring& src, const std::wstring& dst)
 
 static bool DeleteTreeImpl(const std::wstring& path, std::wstring& err)
 {
-    DWORD attr = GetFileAttributesW(FsPath(path).c_str());
-    if (attr == INVALID_FILE_ATTRIBUTES) return true;
+    std::wstring full = FsPath(path);
+    DWORD attr = GetFileAttributesW(full.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES) {
+        DWORD e = GetLastError();
+        if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return true;
+        attr = 0;
+    }
     if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) {
-        if (attr & FILE_ATTRIBUTE_READONLY) {
-            SetFileAttributesW(FsPath(path).c_str(), attr & ~FILE_ATTRIBUTE_READONLY);
+        // Old installs may leave read-only, hidden or system files behind.
+        DWORD keep = attr & (FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED |
+                             FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_OFFLINE);
+        if ((attr & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0) {
+            SetFileAttributesW(full.c_str(), keep);
         }
-        if (!DeleteFileW(FsPath(path).c_str())) {
+        for (int tryNo = 0; tryNo < 3; ++tryNo) {
+            if (DeleteFileW(full.c_str())) return true;
             DWORD e = GetLastError();
-            if (e != ERROR_FILE_NOT_FOUND) {
+            if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return true;
+            if (tryNo < 2) {
+                SetFileAttributesW(full.c_str(), keep);
+                Sleep(200);
+            } else {
                 err = Win32Err(e);
                 return false;
             }
         }
         return true;
     }
-    std::wstring pat = FsPath(path);
+    // A junction or other reparse point: remove the link, do not go inside it.
+    if ((attr & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        if (!RemoveDirectoryW(full.c_str())) {
+            DWORD e = GetLastError();
+            if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) {
+                err = Win32Err(e);
+                return false;
+            }
+        }
+        return true;
+    }
+    std::wstring pat = full;
     if (!pat.empty() && pat.back() != L'\\') pat += L"\\";
     WIN32_FIND_DATAW fd{};
     HANDLE h = FindFirstFileW((pat + L"*").c_str(), &fd);
@@ -485,10 +509,25 @@ static bool DeleteTreeImpl(const std::wstring& path, std::wstring& err)
             }
         } while (FindNextFileW(h, &fd));
         FindClose(h);
-    }
-    if (!RemoveDirectoryW(FsPath(path).c_str())) {
+    } else {
         DWORD e = GetLastError();
         if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) {
+            err = Win32Err(e);
+            return false;
+        }
+    }
+    for (int tryNo = 0; tryNo < 3; ++tryNo) {
+        if (RemoveDirectoryW(full.c_str())) return true;
+        DWORD e = GetLastError();
+        if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return true;
+        if (tryNo < 2) {
+            DWORD now = GetFileAttributesW(full.c_str());
+            if (now != INVALID_FILE_ATTRIBUTES) {
+                SetFileAttributesW(full.c_str(), now & ~(FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN |
+                                                         FILE_ATTRIBUTE_SYSTEM));
+            }
+            Sleep(200);
+        } else {
             err = Win32Err(e);
             return false;
         }
@@ -2360,10 +2399,16 @@ static int RunInstaller(int argc, wchar_t** argv)
         std::wstring installDrive = NormalizeDriveLetter(o.installDrive.empty() ? L"C:" : o.installDrive);
         installDriveUsed = installDrive;
 
-        // Recover from a partial or interrupted previous install.
+        // Recover from a partial or interrupted previous install. Also remove
+        // an older ZanOS version that never made root.disk (for example a
+        // 1.2 Zubi install whose first start did not finish), so the old boot
+        // entries and files do not stay next to the new install.
         if (!dry) {
             std::wstring partialDir = JoinPath(installDrive, L"ZanOS");
-            if (DirExists(partialDir) && !FileExists(JoinPath(partialDir, L"install.complete"))) {
+            std::wstring oldRoot = JoinPath(JoinPath(partialDir, L"disks"), L"root.disk");
+            if (DirExists(partialDir) &&
+                (!FileExists(JoinPath(partialDir, L"install.complete")) || !PathExists(oldRoot))) {
+                OutLine(L"Removing the old ZanOS install in " + partialDir + L"...");
                 RollbackPartialInstall(installDrive, partialDir);
             }
         }
@@ -3026,8 +3071,10 @@ static void RemoveZanOSFirmwareEntries()
             if (b != std::wstring::npos) blockId = line.substr(b);
         } else if (s.rfind(L"description", 0) == 0) {
             size_t b = line.find_first_of(L" \t");
-            if (b != std::wstring::npos && IEquals(Trim(line.substr(b)), L"ZanOS 1.3")) blockZanOS = true;
-        } else if (s.rfind(L"path", 0) == 0 && s.find(L"\\efi\\zanos\\") != std::wstring::npos) {
+            if (b != std::wstring::npos && Trim(line.substr(b)).find(L"ZanOS") != std::wstring::npos) blockZanOS = true;
+        } else if (s.rfind(L"path", 0) == 0 &&
+                   (s.find(L"\\efi\\zanos\\") != std::wstring::npos ||
+                    s.find(L"\\zanos\\winboot\\") != std::wstring::npos)) {
             blockZanOS = true;
         }
     }
@@ -3085,11 +3132,11 @@ static int RunUninstaller(int argc, wchar_t** argv)
             if (RegGetDword(HKEY_LOCAL_MACHINE, regPath, L"RootZubildr", d)) rootZubildr = (d != 0);
             if (RegGetString(HKEY_LOCAL_MACHINE, regPath, L"EspDir", s)) espDir = s;
         } else {
-            OutLine(L"The ZanOS install record was not found in the registry. Looking for known files only.");
-            if (!PathExists(installDir)) {
+            OutLine(L"The ZanOS install record was not found in the registry. Looking for known files, boot entries and EFI files only.");
+            if (!PathExists(installDir) && FindZanOSBcdGuids().empty()) {
                 Fail(L"ZanOS was not found on this computer.");
             }
-            firmware = L"Unknown";
+            firmware = GetFirmwareType();
         }
         if (firmware.empty()) firmware = L"Unknown";
 
@@ -3144,8 +3191,16 @@ static int RunUninstaller(int argc, wchar_t** argv)
             OutLine(L"Removing the boot entry...");
             RemoveBcdEntry(bcdGuid);
         }
+        if (bcdGuid.empty()) {
+            // Older installs may have no saved GUID. Remove every entry with a
+            // ZanOS description, also the "ZanOS 1.1" and "ZanOS 1.2" entries.
+            for (const auto& g : FindZanOSBcdGuids()) {
+                OutLine(L"Removing the boot entry " + g + L"...");
+                RemoveBcdEntry(g);
+            }
+        }
         RemoveZanOSFirmwareEntries();
-        if (firmware == L"UEFI") {
+        if (firmware != L"BIOS") {
             OutLine(L"Removing the EFI boot loader...");
             std::wstring esp;
             try {
@@ -3183,7 +3238,15 @@ static int RunUninstaller(int argc, wchar_t** argv)
             OutLine(L"Removing " + installDir + L" (this can take a minute)...");
             // Remove every file first. The uninstaller copy in the folder is
             // not running (the running copy is in the temp folder).
-            DeleteTree(installDir);
+            try {
+                DeleteTree(installDir);
+            } catch (const ZubiError& e) {
+                // Do not leave the registry or boot entries behind when one
+                // file is locked. Report the file and the rest still goes.
+                OutLine(L"Warning: " + e.msg);
+                OutLine(L"Close ZanOS, Explorer windows and other programs that use the folder, then run the uninstaller again.");
+                exitCode = 1;
+            }
         }
         RegDeleteTreeIfExists(HKEY_LOCAL_MACHINE, regPath);
         RegDeleteKeyIfEmpty(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ZanOS");

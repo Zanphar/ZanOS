@@ -18,13 +18,13 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.3-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 27 Dec | Daily use and installs. | 7,384,301,568 bytes (6.88 GiB) |
+| `ZanOS-1.3-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 28 Dec | Daily use and installs. | 7,384,301,568 bytes (6.88 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.3-amd64-workstation-server.iso` | `21fe78b8253464b5729538f7754ddc30c6f611cae5761cf2317d8a862b38b500` |
+| `ZanOS-1.3-amd64-workstation-server.iso` | `552ca5156857690bdd68944823c44adb4cde08b52dcbb9288da904be927909c4` |
 
 ### `ZanOS-1.3-amd64-workstation-server.iso` — the product
 
@@ -182,8 +182,16 @@ Notes:
   Use System Upgrade in the Zubi system instead.
 - To remove ZanOS, run `Uninstall-ZanOS.exe` or use **Settings > Apps > ZanOS
   1.3 (inside Windows)**, then click Remove. It removes the recorded boot entry
-  and any extra ZanOS boot entries, the boot loader and `C:\ZanOS` with all
-  files in it.
+  and any extra ZanOS boot entries (also `ZanOS 1.1` and `ZanOS 1.2` entries),
+  the boot loader and `C:\ZanOS` with all files in it. If an old `ZanOS 1.2`
+  uninstaller in `C:\ZanOS` cannot delete its own folder, run the new
+  `Uninstall-ZanOS.exe` from the 1.3 ZIP or ISO as administrator instead; it
+  finds the old folder, boot entries and EFI files without the registry record.
+- An old Zubi install from ZanOS 1.1 or 1.2 has only Intel microcode in its
+  start image and can stop in a BusyBox shell on an AMD PC. Run the new
+  `Install-ZanOS.exe` from the 1.3 ISO or ZIP: when `C:\ZanOS\disks\root.disk`
+  does not exist, it removes the old files, boot entries and EFI folder first,
+  then installs 1.3 with the AMD and Intel microcode start image.
 - `Install-ZanOS.exe --dry-run --iso <iso>` checks the steps without changes.
   `Install-ZanOS.exe --diagnose` writes a diagnostics file (BitLocker, boot
   entries, Zubi logs) without changes; run it as administrator.
@@ -585,7 +593,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,390,917,401 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,390,929,576 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads

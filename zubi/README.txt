@@ -164,8 +164,20 @@ Remove ZanOS
 Run Uninstall-ZanOS.exe (or right-click it and pick Run as administrator).
 Or open Settings > Apps > ZanOS 1.3 (inside Windows) > Uninstall.
 The ZanOS Uninstall window opens. Click Remove. The uninstaller removes the
-boot entry (including extra ZanOS boot entries), the boot loader and C:\ZanOS
-with all files in it. Windows and your other files are not changed.
+boot entry (including extra ZanOS boot entries, also "ZanOS 1.1" and
+"ZanOS 1.2"), the boot loader and C:\ZanOS with all files in it. Windows and
+your other files are not changed.
+
+If an old ZanOS 1.2 uninstaller in C:\ZanOS does not remove the folder (it
+cannot delete its own file), run the new Uninstall-ZanOS.exe from the 1.3 ZIP
+or ISO as administrator. It removes C:\ZanOS and all old ZanOS boot entries
+and EFI files even when the old registry record is missing.
+
+An old Zubi install from ZanOS 1.1 or 1.2 has only Intel microcode in its start
+image. On an AMD PC it can stop in a BusyBox shell. When
+C:\ZanOS\disks\root.disk does not exist, the new Install-ZanOS.exe removes the
+old files, boot entries and EFI folder first, then installs 1.3 with the AMD
+and Intel microcode start image.
 
 Problems
 --------
@@ -195,6 +207,8 @@ Problems
   or splash option), so an error text is visible before the shell prompt.
   Write it down or photograph it; the same text is in
   C:\ZanOS\zubi-last-error.txt and the boot messages in C:\ZanOS\zubi-boot.log.
+  If the Windows disk did not open, no log file exists yet: the error text on
+  the screen then also lists the disks and the last kernel lines.
 - "The Windows disk with /ZanOS was not found": if the firmware sets the
   SATA or NVMe controller to RAID mode (AMD RAID or Intel RST/VMD), the disk
   is hidden from ZanOS. Set the controller to AHCI in the firmware settings,

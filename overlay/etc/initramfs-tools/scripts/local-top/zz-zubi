@@ -72,6 +72,19 @@ fail()
         echo "ZanOS Zubi: The error text is saved in C:\\ZanOS\\zubi-last-error.txt."
         echo "ZanOS Zubi: The boot log is saved in C:\\ZanOS\\zubi-boot.log."
         sync
+    else
+        # The Windows disk did not open, so no log file was made yet. Show
+        # the disk list and the last kernel lines on the screen instead.
+        echo "--- disks ---"
+        cat /proc/partitions 2>/dev/null || true
+        for d in /dev/sd*[0-9]* /dev/hd*[0-9]* /dev/vd*[0-9]* \
+                 /dev/xvd*[0-9]* /dev/nvme*n*p* /dev/mmcblk*p*; do
+            [ -b "$d" ] || continue
+            echo "disk $d: $("$ZUBI_BLKID" -o value -s TYPE "$d" 2>/dev/null)"
+        done
+        echo "--- dmesg (last 20 lines) ---"
+        dmesg 2>/dev/null | tail -n 20 || true
+        echo "ZanOS Zubi: Write down or photograph this text."
     fi
     panic "$*"
 }

@@ -28,6 +28,16 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Zubi old-install cleanup and start diagnostics
+
+- `zubi/src/zanos-zubi.cpp`: the 1.3 installer now removes an old Zubi install that never made `C:\ZanOS\disks\root.disk` (such as an old 1.2 install left by a failed first start) before it copies the new files, so old `ZanOS 1.2` boot entries, EFI files and read-only files do not stay. The uninstaller now removes all ZanOS boot entries and the EFI folder also when the old registry record is missing, accepts `ZanOS 1.1`/`ZanOS 1.2` descriptions, clears read-only, hidden and system attributes, does not descend into junctions, retries deletes, and reports the file it cannot remove without leaving the registry and boot entries behind. Rebuilt `zubi/Install-ZanOS.exe` (SHA-256 `f93a8399c1900acfcd6490badd47703c4bee6a2dc5b996fbc095090de771770e`), `zubi/Uninstall-ZanOS.exe` (`2e655e8b151d7188d923d61b652c76846d0a9498b4d97bdd103347f3138ff3d8`) and `zubi/Resize-ZanOS.exe` (`fd6480bcb1d51aad47c577111c6daa5868b3c20fe9ea0ab28e3a2c65191c07f6`) with `zubi/build-zubi.sh`; the self-tests pass.
+- `overlay/etc/initramfs-tools/scripts/local-top/zz-zubi`: when the Windows disk does not open and no log file exists, the error text on the screen now also lists the block devices and their file systems and the last 20 kernel lines, so the AMD PC failure can be read or photographed.
+- `zubi/README.txt`, `README.md`, `site/docs.html`: added the old 1.1/1.2 Zubi install cleanup and uninstaller notes.
+- Cause of the AMD Zubi fault on this PC: `C:\ZanOS` was an old 1.2 install (from an old disc), its `install\initrd.img` held only `GenuineIntel.bin`, and its first start never made `root.disk`. The 1.3 ISO's `live\initrd.img-6.12.122+deb13-amd64` holds both `AuthenticAMD.bin` and `GenuineIntel.bin`.
+- Rebuilt `ZanOS-1.3-amd64-workstation-server.iso` with `bash ./build.sh overlay` and `bash ./build.sh pack` in WSL: 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `552ca5156857690bdd68944823c44adb4cde08b52dcbb9288da904be927909c4` (was `21fe78b8253464b5729538f7754ddc30c6f611cae5761cf2317d8a862b38b500`). Checked with `xorriso` that `/zubi/Install-ZanOS.exe`, `/zubi/Uninstall-ZanOS.exe`, `/zubi/Resize-ZanOS.exe` and `/zubi/README.txt` in the ISO match the files in `zubi/`, and with `unmkinitramfs` that `/live/initrd.img-6.12.122+deb13-amd64` holds `AuthenticAMD.bin`, `GenuineIntel.bin` and the new `zz-zubi` error text. Copied the ISO to `dist/` and `site/downloads/`; updated `dist/ZanOS-1.3-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.3-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html` and `README.md`. Updated the ISO build date to 28 Dec 2026 in `README.md`, `site/download.html` and `site/index.html`.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new programs, `zubi/README.txt` and `zubi/iso.sha256`: 2,949,252 bytes (2.8 MB), SHA-256 `73ffe8f8fb5f7057d447d4f9b27241796446ff3fe1cb6a677a3de0781756f018`. `tools/make-zubi-zip.py` updated the Zubi hash on `site/download.html` and the automatic block in `CHANGES.md`.
+- Rebuilt `site/downloads/ZanOS-1.3-source.tar.gz` with `bash distro.sh` in WSL so the archive holds the new Zubi programs, `zubi/README.txt`, the new `zz-zubi`, docs and this change log: 10,390,929,576 bytes (9.68 GiB); SHA-256 `6e047f5f29fe33d2379ecfa5a4339ec17c5a5774df230d745cf43a65ca01110d` is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md` and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass and `tools/check-site-hashes.sh` reports OK.
+
 ### AMD CPU start and AMD microcode in the start image
 
 - `site/download.html`: added an "AMD CPU start fix" card to the "What is new in 1.3" list. Rebuilt `site/downloads/ZanOS-1.3-source.tar.gz` with `bash distro.sh` in WSL so the archive holds the new card, the updated hash on the download page and this note. The new size and hash are in the automatic block below and in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
@@ -647,9 +657,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `21fe78b8253464b5729538f7754ddc30c6f611cae5761cf2317d8a862b38b500`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,946,180 bytes (2877 KB), SHA-256 `b40a7bf3df1d9d363ef915aa2a8fb50bf405c986836564e7ad363d1fece49edd`.
-  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,917,401 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `552ca5156857690bdd68944823c44adb4cde08b52dcbb9288da904be927909c4`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,949,252 bytes (2880 KB), SHA-256 `73ffe8f8fb5f7057d447d4f9b27241796446ff3fe1cb6a677a3de0781756f018`.
+  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,929,576 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18
