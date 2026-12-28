@@ -2086,23 +2086,38 @@ static std::vector<std::wstring> FindZanOSBcdGuids()
     for (int c = 0; c < 2; ++c) {
         ProcResult r = RunCapture(BcdExe(), cmds[c]);
         std::wstring curGuid;
+        bool curZanos = false;
+        auto flush = [&]() {
+            if (!curGuid.empty() && curZanos) guids.push_back(curGuid);
+            curGuid.clear();
+            curZanos = false;
+        };
         std::wistringstream ss(r.output);
         std::wstring line;
         while (std::getline(ss, line)) {
             std::wstring t = Trim(line);
+            if (t.empty()) {
+                flush();
+                continue;
+            }
             if (t.rfind(L"identifier", 0) == 0) {
-                curGuid.clear();
+                flush();
                 size_t b = t.find(L'{');
                 size_t e = t.find(L'}');
                 if (b != std::wstring::npos && e != std::wstring::npos && e > b) {
                     curGuid = t.substr(b, e - b + 1);
                 }
             } else if (t.rfind(L"description", 0) == 0) {
-                if (t.find(L"ZanOS") != std::wstring::npos && !curGuid.empty()) {
-                    guids.push_back(curGuid);
+                if (t.find(L"ZanOS") != std::wstring::npos) curZanos = true;
+            } else if (t.rfind(L"path", 0) == 0) {
+                std::wstring lo = Lower(t);
+                if (lo.find(L"\\efi\\zanos\\") != std::wstring::npos ||
+                    lo.find(L"\\zanos\\winboot\\") != std::wstring::npos) {
+                    curZanos = true;
                 }
             }
         }
+        flush();
     }
     std::sort(guids.begin(), guids.end());
     guids.erase(std::unique(guids.begin(), guids.end()), guids.end());
@@ -3191,16 +3206,16 @@ static int RunUninstaller(int argc, wchar_t** argv)
             OutLine(L"Removing the boot entry...");
             RemoveBcdEntry(bcdGuid);
         }
-        if (bcdGuid.empty()) {
-            // Older installs may have no saved GUID. Remove every entry with a
-            // ZanOS description, also the "ZanOS 1.1" and "ZanOS 1.2" entries.
-            for (const auto& g : FindZanOSBcdGuids()) {
-                OutLine(L"Removing the boot entry " + g + L"...");
-                RemoveBcdEntry(g);
-            }
+        // Remove every ZanOS boot entry in the Windows and firmware menus,
+        // also old "ZanOS 1.1" and "ZanOS 1.2" entries and entries without a
+        // saved GUID.
+        for (const auto& g : FindZanOSBcdGuids()) {
+            if (IEquals(g, bcdGuid)) continue;
+            OutLine(L"Removing the boot entry " + g + L"...");
+            RemoveBcdEntry(g);
         }
         RemoveZanOSFirmwareEntries();
-        if (firmware != L"BIOS") {
+        {
             OutLine(L"Removing the EFI boot loader...");
             std::wstring esp;
             try {
@@ -3209,6 +3224,8 @@ static int RunUninstaller(int argc, wchar_t** argv)
                     std::wstring rel = TrimLeftChars(espDir, L"\\/");
                     std::wstring full = JoinPath(esp, rel);
                     if (PathExists(full)) DeleteTree(full);
+                    std::wstring plain = JoinPath(esp, L"EFI\\ZanOS");
+                    if (!IEquals(full, plain) && PathExists(plain)) DeleteTree(plain);
                 } catch (...) {
                     DismountEsp(esp);
                     throw;
@@ -3216,20 +3233,27 @@ static int RunUninstaller(int argc, wchar_t** argv)
                 DismountEsp(esp);
             } catch (const ZubiError& e) {
                 if (!esp.empty()) DismountEsp(esp);
-                OutLine(L"Warning: could not remove the EFI folder: " + e.msg);
+                if (e.msg.find(L"Could not find the EFI System Partition") == std::wstring::npos) {
+                    OutLine(L"Warning: could not remove the EFI folder: " + e.msg);
+                }
             }
         }
-        if (rootZubildr) {
-            OutLine(L"Removing the BIOS boot loader...");
-            for (const wchar_t* name : { L"wubildr", L"wubildr.mbr" }) {
-                std::wstring f = JoinPath(installDrive, name);
-                if (PathExists(f)) {
+        {
+            // Remove old BIOS loader files on the install drive and on C:.
+            std::vector<std::wstring> drives{ installDrive };
+            if (!IEquals(installDrive, L"C:")) drives.push_back(L"C:");
+            for (const auto& drv : drives) {
+                for (const wchar_t* name : { L"wubildr", L"wubildr.mbr", L"ZanOS.install.lock" }) {
+                    std::wstring f = JoinPath(drv, name);
+                    if (!PathExists(f)) continue;
                     DWORD attr = AttributesOf(f);
-                    if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_READONLY)) {
-                        SetFileAttributesW(FsPath(f).c_str(), attr & ~FILE_ATTRIBUTE_READONLY);
+                    if (attr != INVALID_FILE_ATTRIBUTES &&
+                        (attr & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0) {
+                        SetFileAttributesW(FsPath(f).c_str(), FILE_ATTRIBUTE_NORMAL);
                     }
                     if (!DeleteFileW(FsPath(f).c_str())) {
-                        Fail(L"Could not remove " + f + L": " + LastErr());
+                        OutLine(L"Warning: could not remove " + f + L": " + LastErr());
+                        exitCode = 1;
                     }
                 }
             }
@@ -3248,10 +3272,18 @@ static int RunUninstaller(int argc, wchar_t** argv)
                 exitCode = 1;
             }
         }
+        // Old logs and diagnostics.
+        wchar_t progData[32768];
+        DWORD pdN = GetEnvironmentVariableW(L"ProgramData", progData, 32768);
+        std::wstring pd = (pdN > 0 && pdN < 32768) ? std::wstring(progData, pdN) : L"C:\\ProgramData";
+        TryDeleteTree(JoinPath(pd, L"ZanOS"));
+        // Old registry records, including the 32-bit Uninstall key.
         RegDeleteTreeIfExists(HKEY_LOCAL_MACHINE, regPath);
-        RegDeleteKeyIfEmpty(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ZanOS");
+        RegDeleteTreeIfExists(HKEY_LOCAL_MACHINE, L"SOFTWARE\\ZanOS");
         RegDeleteTreeIfExists(HKEY_LOCAL_MACHINE,
                               L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZanOS-Zubi");
+        RegDeleteTreeIfExists(HKEY_LOCAL_MACHINE,
+                              L"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZanOS-Zubi");
         OutLine();
         OutLine(L"ZanOS was removed. Windows starts as before.");
         if (o.relocated) {
