@@ -1,0 +1,5 @@
+# ZanOS: always put the AMD CPU microcode in the start image.
+# The package default ("auto") only adds it when update-initramfs runs on an
+# AMD CPU. ZanOS images are built on an Intel PC, so the AMD updates were
+# left out of every start image and AMD CPUs started without them.
+AMD64UCODE_INITRAMFS=early

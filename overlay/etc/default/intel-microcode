@@ -1,0 +1,4 @@
+# ZanOS: always put the Intel CPU microcode in the start image, for all
+# Intel processor models, whatever CPU builds the image.
+IUCODE_TOOL_INITRAMFS=early
+IUCODE_TOOL_SCANCPUS=no

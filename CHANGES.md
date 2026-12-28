@@ -28,6 +28,18 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### AMD CPU start and AMD microcode in the start image
+
+- `overlay/etc/default/amd64-microcode` (new): sets `AMD64UCODE_INITRAMFS=early`, so `update-initramfs` always puts the AMD CPU microcode (`kernel/x86/microcode/AuthenticAMD.bin`) into every start image. With the package default (`auto`), the `amd64_microcode` hook looks at the CPU of the build PC, saw the Intel CPU of this PC and left the AMD updates out. The start images of earlier builds held only `GenuineIntel.bin`, so AMD CPUs started without microcode updates; a test boot with an AMD CPU model showed `Speculative Return Stack Overflow: Vulnerable: Safe RET, no microcode`. `overlay/etc/default/intel-microcode` (new): sets `IUCODE_TOOL_INITRAMFS=early` and `IUCODE_TOOL_SCANCPUS=no`, so the Intel microcode for all processor models is in every start image, also when the image is built on an AMD PC.
+- `build.sh`: after `update-initramfs`, the rootfs step now checks every `/boot/initrd.img-*` for `kernel/x86/microcode/AuthenticAMD.bin` and `GenuineIntel.bin` and prints `ok` or a warning for each.
+- `overlay/usr/local/sbin/zanos-zubi-update-grub`: removed `quiet splash $vt_handoff` from the Zubi boot menu it writes, so the "ZanOS Zubi" messages and the error text show on the screen when a Zubi start fails instead of only the shell prompt. `zubi/boot/install.cfg` (first start) had no quiet or splash already.
+- `overlay/etc/initramfs-tools/scripts/local-top/zz-zubi`: the "The Windows disk with /ZanOS was not found" error now also says that a SATA or NVMe controller in RAID mode (AMD RAID or Intel RST/VMD) hides the disk, and to set it to AHCI, start Windows, shut it down fully and try again.
+- Checked the Zubi start with an AMD CPU model (`-cpu EPYC`, TCG, no KVM) and the ZanOS 1.3 kernel and start image in QEMU: the script found `/dev/vda1`, attached `/dev/loop0` and the installed system booted. Earlier Zubi tests ran on the Intel CPU of this PC only. The real-hardware AMD start was not tested here; the AMD PC still has to show if the problem is gone.
+- Updated `README.md`, `zubi/README.txt` and `site/docs.html` with the RAID/AHCI note and the visible Zubi boot messages.
+- Rebuilt `ZanOS-1.3-amd64-workstation-server.iso` with `bash ./build.sh overlay` and `bash ./build.sh pack` in WSL, so the ISO holds the new start images with `AuthenticAMD.bin` and `GenuineIntel.bin`, the Zubi boot menu without quiet/splash and the new RAID/AHCI error text. New ISO: 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `2d4d43e8c31abbd3c84470df6120728eb50ac3e0a60c86026150d9062121ec84` (was `d9e1d897ee744686e49767ae6d4487c74707afaeee00645f339a0928767a2c92`). Checked with `xorriso` that `/live/initrd.img-6.12.122+deb13-amd64` in the ISO holds `kernel/x86/microcode/AuthenticAMD.bin` and `GenuineIntel.bin` and that the kernel matches the root file system. Copied the ISO to `dist/` and `site/downloads/` and checked both with `sha256sum -c`; updated `dist/ZanOS-1.3-amd64-workstation-server.iso.sha256`, `site/downloads/ZanOS-1.3-amd64-workstation-server.iso.sha256`, `zubi/iso.sha256`, `site/download.html` and `README.md`.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` with the updated `zubi/iso.sha256` and `zubi/README.txt`: 2,946,185 bytes (2.8 MB), SHA-256 `6d43e61418b108c17f332b505a44783d56c545f202980a9a7d2af90d6e7931c0`. `tools/check-site-hashes.sh` reports OK.
+- Rebuilt `site/downloads/ZanOS-1.3-source.tar.gz` with `bash distro.sh` in WSL, so the archive holds the new `build.sh` microcode check, the new overlay microcode defaults, the changed Zubi scripts and the updated docs. New size: 10,391,587,403 bytes (9.68 GiB); its SHA-256 `b8910e364dd20012be5069007903bb7f52b1a2268da87c365c9f827b8e5e6683` is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`. Updated the source hash on `site/download.html`, the size in `README.md` and the automatic block in `CHANGES.md`.
+
 ### Version 1.3 bump
 
 - Bumped the ZanOS version from 1.2 to 1.3 across the image, Zubi, docs, site and build scripts. Updated `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/zanos/welcome.html`, `overlay/usr/share/plymouth/themes/zanos/zanos.plymouth`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/applications/zanos-install.desktop`, `overlay/usr/local/sbin/zanos-zubi-update-grub`, `zubi/src/zanos-zubi.cpp`, `zubi/README.txt`, `zubi/_finish_rootdisk.sh`, `zubi/_make_installed_rootdisk.sh`, `assets/make-splash.py` and `assets/make-installer.py`. Updated `build.sh`, `README.md`, `LICENSE.md`, `packages.list`, `AGENTS.md`, `site/index.html`, `site/docs.html`, `site/download.html`, `distro.sh`, `distro.bat`, `tools/boot-qemu.sh`, `tools/boot-splash.sh`, `tools/check-dist-iso.sh`, `tools/check-sha256-paths.sh`, `tools/check-site-hashes.sh`, `tools/darling-cli-check.sh`, `tools/login-check.sh`, `tools/release.sh`, `tools/update-changes.py` and `tools/verify-iso.sh`. Renamed the build outputs to `ZanOS-1.3-amd64-workstation-server.iso` and `ZanOS-1.3-source.tar.gz`.
@@ -633,9 +645,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `d9e1d897ee744686e49767ae6d4487c74707afaeee00645f339a0928767a2c92`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,946,002 bytes (2877 KB), SHA-256 `75a26903ebff13078cc6990938364fcaf7bb4f533355a50b6caf301961d81fe1`.
-  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,391,590,429 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `2d4d43e8c31abbd3c84470df6120728eb50ac3e0a60c86026150d9062121ec84`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,946,185 bytes (2877 KB), SHA-256 `6d43e61418b108c17f332b505a44783d56c545f202980a9a7d2af90d6e7931c0`.
+  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,391,587,403 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

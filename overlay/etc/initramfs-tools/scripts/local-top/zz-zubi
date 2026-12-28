@@ -196,7 +196,7 @@ mount_host()
 say "Looking for the Windows disk..."
 HOST_DEV="$(find_host)"
 [ -n "$HOST_DEV" ] ||
-    fail "The Windows disk with /ZanOS was not found. Start Windows, shut it down fully (turn off Fast Startup), then try again. Make sure the disk is not a dynamic disk or Storage Space."
+    fail "The Windows disk with /ZanOS was not found. If the firmware sets the SATA or NVMe controller to RAID mode (AMD RAID or Intel RST/VMD), the disk is hidden: set it to AHCI in the firmware settings, start Windows and shut it down fully, then try again. Also turn off Fast Startup (Windows: shut down fully, not restart), and make sure the disk is not a dynamic disk or Storage Space."
 say "Found the Windows disk on $HOST_DEV."
 
 if ! mount_host "$HOST_DEV"; then

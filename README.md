@@ -24,7 +24,7 @@ A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.3-amd64-workstation-server.iso` | `d9e1d897ee744686e49767ae6d4487c74707afaeee00645f339a0928767a2c92` |
+| `ZanOS-1.3-amd64-workstation-server.iso` | `2d4d43e8c31abbd3c84470df6120728eb50ac3e0a60c86026150d9062121ec84` |
 
 ### `ZanOS-1.3-amd64-workstation-server.iso` — the product
 
@@ -142,6 +142,9 @@ What it needs:
 - The ZanOS ISO file (the same image that is on the download page).
 - 20 GB or more free space on the Windows drive (C:). The default ZanOS disk
   is 24 GB; you can pick 20 GB or more.
+- The Windows disk must be visible to Linux: set the SATA or NVMe controller
+  to AHCI in the firmware settings, not AMD RAID or Intel RST/VMD. In RAID
+  mode the disk is hidden from ZanOS and the Zubi start stops.
 - Fast Startup off. Do not hibernate Windows. On UEFI computers, Secure Boot
   can stay on: the installer stages the MOK automatically, and on the first
   start the blue MokManager screen asks for confirmation and the password `1`
@@ -199,6 +202,10 @@ Notes:
   the start. The installer writes `C:\ProgramData\ZanOS\zubi-install.log` and
   `C:\ProgramData\ZanOS\zubi-diag.txt`; the first start writes
   `C:\ZanOS\zubi-boot.log` and, on an error, `C:\ZanOS\zubi-last-error.txt`.
+  The Zubi boot shows its messages on the screen (no quiet or splash option),
+  so an error text is visible before the shell prompt.
+- The start image (`initrd.img`) carries the CPU microcode for AMD and Intel
+  CPUs. `build.sh` checks both microcode files in every start image.
 - `zubi/README.txt` has the full steps and the common problems.
 - Secure Boot uses a signed boot chain: `shimx64.efi` -> `grubx64.efi` -> ZanOS kernel. The shim is the Debian 13 shim, signed by Microsoft. GRUB (`grubx64.efi`, with SBAT metadata) and the ZanOS kernel are signed with the ZanOS Machine Owner Key (MOK), so after the one-time enrolment the shim trusts them. The installer now stages the MOK for enrolment automatically on UEFI Secure Boot systems: it writes the `MokNew` and `MokAuth` EFI variables, so MokManager already has the key ready. On the first start, shim starts MokManager (`mmx64.efi`) by itself and shows a blue screen for confirmation: if "Verification failed" appears, press Enter; press Enter at "Shim UEFI key management", pick **Enroll MOK**, pick **Continue**, pick **Yes**, enter the password `1`, and pick **Reboot**. After that, ZanOS starts with Secure Boot on. You enrol the key only once per computer. The installer copies these files to `\EFI\ZanOS` on the EFI System Partition and creates the boot entry for `shimx64.efi`.
 - To build the two programs again, run `zubi/build-zubi.sh` (needs
@@ -578,7 +585,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,391,590,429 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,391,587,403 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads

@@ -1008,6 +1008,22 @@ EOS
       # the authority on this.
       skip "could not read the start image back; the boot test shows if it works"
     fi
+    # Every start image must hold the CPU microcode for AMD and Intel CPUs.
+    # The image is built on an Intel PC. Without the settings in
+    # overlay/etc/default, the AMD microcode hook sees the Intel CPU of the
+    # build PC and leaves the AMD updates out of the start image.
+    for k in "$CHROOT"/boot/initrd.img-*; do
+      [ -f "$k" ] || continue
+      list="$(chroot "$CHROOT" lsinitramfs "/boot/$(basename "$k")" 2>/dev/null || true)"
+      for u in AuthenticAMD.bin GenuineIntel.bin; do
+        case "$list" in
+          *"kernel/x86/microcode/$u"*)
+            ok "$u is in $(basename "$k")" ;;
+          *)
+            warn "$u is missing from $(basename "$k")" ;;
+        esac
+      done
+    done
     rm -f "$CHROOT/tmp/zanos-initramfs.log"
   else
     warn "the ZanOS boot picture is missing; the boot screen will stay black"

@@ -191,8 +191,16 @@ Problems
 - "Could not open the Windows disk for writing": start Windows, turn off
   Fast Startup, shut down fully, start Windows again and shut down fully
   again. Run "chkdsk C: /f" in Windows (it checks at the next start).
-- "The Windows disk with /ZanOS was not found": run "chkdsk C: /f" in
-  Windows. If it still fails, run Uninstall-ZanOS and install again.
+- The Zubi start shows its boot messages on the screen (there is no quiet
+  or splash option), so an error text is visible before the shell prompt.
+  Write it down or photograph it; the same text is in
+  C:\ZanOS\zubi-last-error.txt and the boot messages in C:\ZanOS\zubi-boot.log.
+- "The Windows disk with /ZanOS was not found": if the firmware sets the
+  SATA or NVMe controller to RAID mode (AMD RAID or Intel RST/VMD), the disk
+  is hidden from ZanOS. Set the controller to AHCI in the firmware settings,
+  start Windows and shut it down fully, then try ZanOS again. Also run
+  "chkdsk C: /f" in Windows. If it still fails, run Uninstall-ZanOS and
+  install again.
 - The first start stops with an error: write down the message. The error text
   is also saved in C:\ZanOS\zubi-last-error.txt and the boot messages in
   C:\ZanOS\zubi-boot.log. Run Uninstall-ZanOS, check the free space and the

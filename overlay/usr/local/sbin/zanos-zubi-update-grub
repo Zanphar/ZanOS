@@ -43,7 +43,9 @@ tmp="/boot/grub/grub.cfg.tmp.$$"
         echo ""
         echo "menuentry '$title' --class zanos {"
         echo "    set root=(loop0)"
-        echo "    linux /boot/vmlinuz-$version root=/dev/loop0 rootfstype=ext4 rw fastboot zanos.zubi=$ZUBI_PATH $HOST_ARG quiet splash \$vt_handoff"
+        # No quiet or splash here: if the Zubi start fails, the messages of
+        # the initramfs script and the error text must show on the screen.
+        echo "    linux /boot/vmlinuz-$version root=/dev/loop0 rootfstype=ext4 rw fastboot zanos.zubi=$ZUBI_PATH $HOST_ARG"
         echo "    initrd /boot/initrd.img-$version"
         echo "}"
         n=$((n + 1))
