@@ -24,7 +24,7 @@ A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `ebce92afcd4bd6c0a3d1e022867085cac789add507e1263177358056df61bf26` |
+| `ZanOS-1.2-amd64-workstation-server.iso` | `f036c6411d834a86045571ad937fa4f42221dbff547c032398a3d644c77db713` |
 
 ### `ZanOS-1.2-amd64-workstation-server.iso` — the product
 
@@ -578,7 +578,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,391,578,065 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,391,589,033 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads
