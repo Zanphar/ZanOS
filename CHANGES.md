@@ -28,6 +28,16 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+<!-- artifacts:start -->
+<!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
+- **Current artifacts (automatic).**
+  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `83cc0e802e8367391169dd8d82ca1077ca7e2d5d9ef15d0b877fcd5b9ab36633`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,952,723 bytes (2884 KB), SHA-256 `3d665edccc4af7581126afe11450a16a9f37fba5e222b8972836116e67a213fd`.
+  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,944,365 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
+<!-- artifacts:end -->
+
+## 2026-12-28
+
 ### AMD and Intel microcode in every start image, and a guard for it
 
 - `overlay/etc/initramfs-tools/hooks/zz-cpu-microcode` (new): a hook that runs last when `update-initramfs` makes a start image. It checks the early archive for `kernel/x86/microcode/AuthenticAMD.bin` and `GenuineIntel.bin` and adds each missing file, whatever CPU is in the PC and whatever the settings in `/etc/default/amd64-microcode` and `/etc/default/intel-microcode` say. So a package update, config reset or start-image rebuild on an AMD or Intel PC cannot remove the microcode again.
@@ -665,14 +675,6 @@ completed changes and gives the rules for future changes and updates.
 - Rebuilt `site/downloads/ZanOS-1.0-source.tar.gz` with `bash distro.sh`
   and `distro.bat`; the final archive is from `bash distro.sh`. Its SHA-256
   is in `site/downloads/ZanOS-1.0-source.tar.gz.sha256`.
-
-<!-- artifacts:start -->
-<!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
-- **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `83cc0e802e8367391169dd8d82ca1077ca7e2d5d9ef15d0b877fcd5b9ab36633`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,952,723 bytes (2884 KB), SHA-256 `3d665edccc4af7581126afe11450a16a9f37fba5e222b8972836116e67a213fd`.
-  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,944,365 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
-<!-- artifacts:end -->
 
 ## 2026-12-18
 
