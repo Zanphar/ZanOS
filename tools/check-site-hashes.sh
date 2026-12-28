@@ -21,9 +21,9 @@ set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 DIST="$HERE/dist"
 SITE="$HERE/site/downloads"
-ISO="ZanOS-1.2-amd64-workstation-server.iso"
+ISO="ZanOS-1.3-amd64-workstation-server.iso"
 SUMFILE="$ISO.sha256"
-ARCHIVES="ZanOS-Zubi.zip ZanOS-1.2-source.tar.gz ZanBar.zip"
+ARCHIVES="ZanOS-Zubi.zip ZanOS-1.3-source.tar.gz ZanBar.zip"
 MODE="${1:-}"
 
 sha_of() {
@@ -49,7 +49,7 @@ check_tracked() {
       continue
     fi
     if [ ! -f "$SITE/$name" ]; then
-      if [ "$name" = "ZanOS-1.2-source.tar.gz" ]; then
+      if [ "$name" = "ZanOS-1.3-source.tar.gz" ]; then
         # The source archive is too large for git; its .sha256 file is still
         # checked against the download page below.
         echo "SKIP     $name (not in git)"
@@ -90,7 +90,7 @@ check_tracked() {
 
   # The download page shows a hash for each of the four files.
   if [ -f "$HERE/site/download.html" ]; then
-    for name in "$ISO" ZanOS-Zubi.zip ZanBar.zip ZanOS-1.2-source.tar.gz; do
+    for name in "$ISO" ZanOS-Zubi.zip ZanBar.zip ZanOS-1.3-source.tar.gz; do
       expected=$(sha_of "$SITE/$name.sha256")
       case "$name" in
         "$ISO")
@@ -99,7 +99,7 @@ check_tracked() {
           actual=$(sed -n '/id="zubi"/,/id="zanbar"/p' "$HERE/site/download.html" | first_hash) ;;
         ZanBar.zip)
           actual=$(sed -n '/id="zanbar"/,/id="source"/p' "$HERE/site/download.html" | first_hash) ;;
-        ZanOS-1.2-source.tar.gz)
+        ZanOS-1.3-source.tar.gz)
           actual=$(grep -oE 'id="source-hash">[0-9A-Fa-f]{64}' "$HERE/site/download.html" \
             | tr 'A-F' 'a-f' | grep -oE '[0-9a-f]{64}' | head -n 1) ;;
       esac

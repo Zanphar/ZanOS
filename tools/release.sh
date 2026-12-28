@@ -1,7 +1,7 @@
 #!/bin/bash
 # Rebuild the release artifacts in order:
 #   1. site/downloads/ZanOS-Zubi.zip    (tools/make-zubi-zip.py)
-#   2. site/downloads/ZanOS-1.2-source.tar.gz (distro.sh)
+#   2. site/downloads/ZanOS-1.3-source.tar.gz (distro.sh)
 #   3. the automatic block in CHANGES.md (tools/update-changes.py)
 #   4. the site hash check (tools/check-site-hashes.sh)
 # Run from anywhere: bash tools/release.sh

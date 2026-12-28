@@ -28,6 +28,15 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### Version 1.3 bump
+
+- Bumped the ZanOS version from 1.2 to 1.3 across the image, Zubi, docs, site and build scripts. Updated `overlay/etc/os-release`, `overlay/etc/lsb-release`, `overlay/etc/calamares/branding/zanos/branding.desc`, `overlay/usr/share/zanos/welcome.html`, `overlay/usr/share/plymouth/themes/zanos/zanos.plymouth`, `overlay/usr/share/man/man1/zanos.1`, `overlay/usr/share/applications/zanos-install.desktop`, `overlay/usr/local/sbin/zanos-zubi-update-grub`, `zubi/src/zanos-zubi.cpp`, `zubi/README.txt`, `zubi/_finish_rootdisk.sh`, `zubi/_make_installed_rootdisk.sh`, `assets/make-splash.py` and `assets/make-installer.py`. Updated `build.sh`, `README.md`, `LICENSE.md`, `packages.list`, `AGENTS.md`, `site/index.html`, `site/docs.html`, `site/download.html`, `distro.sh`, `distro.bat`, `tools/boot-qemu.sh`, `tools/boot-splash.sh`, `tools/check-dist-iso.sh`, `tools/check-sha256-paths.sh`, `tools/check-site-hashes.sh`, `tools/darling-cli-check.sh`, `tools/login-check.sh`, `tools/release.sh`, `tools/update-changes.py` and `tools/verify-iso.sh`. Renamed the build outputs to `ZanOS-1.3-amd64-workstation-server.iso` and `ZanOS-1.3-source.tar.gz`.
+- Regenerated `assets/boot-splash.png`, `assets/installer-welcome.png` and the three installer slides with `assets/make-splash.py` and `assets/make-installer.py`, so the boot screen and installer welcome text say ZanOS 1.3.
+- Rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe` with `bash zubi/build-zubi.sh`; all 33 self-test checks pass. New program SHA-256: `Install-ZanOS.exe` `00c0f9b7e83385ec0d095296661f782db00e69fe87b2e51a8380c7fc6c0480df`, `Uninstall-ZanOS.exe` `8dc9ed3ee9c7bd00b45abaf3d1955eb5528bb53666db80438eae48d3dd00ffba`, `Resize-ZanOS.exe` `208ea134a488a2afbfd61e26802fe35db11bd6aa89a19b6cfdd3c823009bc804`. Artifact rebuild and hash updates are in the bullets below.
+- Rebuilt `ZanOS-1.3-amd64-workstation-server.iso` with `bash ./build.sh overlay` and `bash ./build.sh pack` in WSL, so the image holds the 1.3 version strings and the new boot and installer pictures. New ISO: 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `d9e1d897ee744686e49767ae6d4487c74707afaeee00645f339a0928767a2c92`. Checked with `xorriso` that `/zubi/Install-ZanOS.exe` and `/zubi/Resize-ZanOS.exe` in the ISO match the rebuilt programs, that `/boot/grub/grub.cfg` and `/.disk/info` show ZanOS 1.3, and that `/etc/os-release` and `/etc/lsb-release` in the system image show 1.3. Copied the ISO to `dist/` and `site/downloads/` and checked both with `sha256sum -c`; renamed the hash files to `dist/ZanOS-1.3-amd64-workstation-server.iso.sha256` and `site/downloads/ZanOS-1.3-amd64-workstation-server.iso.sha256`; updated `zubi/iso.sha256`, `site/download.html` and `README.md`.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new programs and `iso.sha256`: 2,946,002 bytes (2.8 MB), SHA-256 `75a26903ebff13078cc6990938364fcaf7bb4f533355a50b6caf301961d81fe1`. Updated the Zubi hash on `site/download.html`.
+- Rebuilt `site/downloads/ZanOS-1.3-source.tar.gz` with `bash distro.sh` in WSL. New size: 10,391,590,429 bytes (9.68 GiB); its SHA-256 `eb47cbc9a8e0c6d962c0ac26d7e38c83e98d6b7725fa68a7194fe48f9c7c263f` is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`. Updated the source hash and size on `site/download.html`, the size in `README.md`, and the automatic block in `CHANGES.md`.
+
 ### Zubi installer uses the ZanOS logo
 
 - `zubi/install.ico`: replaced the generic green download-arrow icon with the ZanOS logo (`assets/zanos-logo.png`), with sizes 16, 24, 32, 48, 64, 128 and 256 pixels. Rebuilt `zubi/Install-ZanOS.exe`, `zubi/Uninstall-ZanOS.exe` and `zubi/Resize-ZanOS.exe` with `bash zubi/build-zubi.sh`; all 33 self-test checks pass. New program SHA-256: `Install-ZanOS.exe` `501acf677e6610fc5af6acbea6f7608094a5e7cfb9be5aa0efc1f80d8cae46d0`, `Uninstall-ZanOS.exe` `604c7e3f925b8e47969cd4780f23adeb56fffe2fe95bda03ea0cd3a50e1acb65`, `Resize-ZanOS.exe` `ef30da49c245a5088a122f592a9ed9d924e8500a6b67c7866e8700506b6cd432`.
@@ -624,9 +633,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.2-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `f036c6411d834a86045571ad937fa4f42221dbff547c032398a3d644c77db713`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,946,001 bytes (2877 KB), SHA-256 `84bb0e68299cb4ee4758a7f7ef914e08b19e37761a2ed11df575087e50f92d46`.
-  - Source archive: `ZanOS-1.2-source.tar.gz`, 10,391,589,033 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.2-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 27 Dec 2026, SHA-256 `d9e1d897ee744686e49767ae6d4487c74707afaeee00645f339a0928767a2c92`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,946,002 bytes (2877 KB), SHA-256 `75a26903ebff13078cc6990938364fcaf7bb4f533355a50b6caf301961d81fe1`.
+  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,391,590,429 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

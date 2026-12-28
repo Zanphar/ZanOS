@@ -22,9 +22,9 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHANGES = os.path.join(HERE, "CHANGES.md")
 DIST = os.path.join(HERE, "dist")
 DOWN = os.path.join(HERE, "site", "downloads")
-ISO = "ZanOS-1.2-amd64-workstation-server.iso"
+ISO = "ZanOS-1.3-amd64-workstation-server.iso"
 ZIP = "ZanOS-Zubi.zip"
-SRC = "ZanOS-1.2-source.tar.gz"
+SRC = "ZanOS-1.3-source.tar.gz"
 START = "<!-- artifacts:start -->"
 END = "<!-- artifacts:end -->"
 

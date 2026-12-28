@@ -42,7 +42,7 @@ done <<< "$files"
 if [ "$fail" -ne 0 ]; then
   echo "A .sha256 file names a path or is not in the form '<hash>  <file>'."
   echo "Rewrite it so it names only the file, for example:"
-  echo "  <hash>  ZanOS-1.2-amd64-workstation-server.iso"
+  echo "  <hash>  ZanOS-1.3-amd64-workstation-server.iso"
   exit 1
 fi
 

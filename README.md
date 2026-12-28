@@ -1,4 +1,4 @@
-# ZanOS 1.2 "Northern Lights"
+# ZanOS 1.3 "Northern Lights"
 
 ZanOS is a live desktop and installer for 64-bit PCs. It uses the Xfce desktop. You
 can boot it from a USB stick and use it straight away, install it to a disk with
@@ -18,15 +18,15 @@ The image is in the `dist` folder. It boots a live desktop and installs to a dis
 
 | File | Sign-in | Built | Use it for | Size |
 | --- | --- | --- | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 27 Dec | Daily use and installs. | 7,384,301,568 bytes (6.88 GiB) |
+| `ZanOS-1.3-amd64-workstation-server.iso` | Login window, user `zanos`, password `zanos` | 27 Dec | Daily use and installs. | 7,384,301,568 bytes (6.88 GiB) |
 
 A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.2-amd64-workstation-server.iso` | `f036c6411d834a86045571ad937fa4f42221dbff547c032398a3d644c77db713` |
+| `ZanOS-1.3-amd64-workstation-server.iso` | `d9e1d897ee744686e49767ae6d4487c74707afaeee00645f339a0928767a2c92` |
 
-### `ZanOS-1.2-amd64-workstation-server.iso` — the product
+### `ZanOS-1.3-amd64-workstation-server.iso` — the product
 
 This is the image to give to a user. The ZanOS login window comes first, on virtual
 terminal 7. After the password the desktop starts on that same screen, so no second
@@ -94,7 +94,7 @@ It has everything in it:
 
 ## Check a download before you use it
 
-The [ZanOS 1.2 GitHub release](https://github.com/ZanPhar/ZanOS/releases/tag/v1.2)
+The [ZanOS 1.3 GitHub release](https://github.com/ZanPhar/ZanOS/releases/tag/v1.3)
 has the Zubi package and the SHA-256 hash files. The ISO and the source archive are
 larger than the 2 GiB limit for GitHub release files, so they are on the download
 page (`site/download.html` and `site/downloads/`).
@@ -102,11 +102,11 @@ page (`site/download.html` and `site/downloads/`).
 Run this in the folder that holds the image:
 
 ```
-sha256sum -c ZanOS-1.2-amd64-workstation-server.iso.sha256
+sha256sum -c ZanOS-1.3-amd64-workstation-server.iso.sha256
 ```
 
 A good file prints `OK`. A bad one prints `FAILED`; download it again. On Windows,
-use `Get-FileHash .\ZanOS-1.2-amd64-workstation-server.iso -Algorithm SHA256` in PowerShell and
+use `Get-FileHash .\ZanOS-1.3-amd64-workstation-server.iso -Algorithm SHA256` in PowerShell and
 compare the printed value with the table above.
 
 ## Write a USB stick
@@ -114,7 +114,7 @@ compare the printed value with the table above.
 The write replaces everything on the stick. Check the device name twice.
 
 ```
-sudo dd if=ZanOS-1.2-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
+sudo dd if=ZanOS-1.3-amd64-workstation-server.iso of=/dev/sdX bs=8M status=progress
 sync
 ```
 
@@ -163,8 +163,8 @@ Steps:
    system into it. This takes several minutes. Do not turn off the computer.
 4. Sign in with the account you made. The Windows disk is at `/host` in ZanOS.
 
-To start ZanOS again, pick **ZanOS 1.2** in the Windows boot menu (BIOS), or
-open the computer boot menu (often F12, F11 or Esc) and pick **ZanOS 1.2**
+To start ZanOS again, pick **ZanOS 1.3** in the Windows boot menu (BIOS), or
+open the computer boot menu (often F12, F11 or Esc) and pick **ZanOS 1.3**
 (UEFI). On UEFI, Windows Boot Manager stays the normal start.
 
 Notes:
@@ -178,7 +178,7 @@ Notes:
   Zubi installs (it looks at disk partitions); it says so when it finds one.
   Use System Upgrade in the Zubi system instead.
 - To remove ZanOS, run `Uninstall-ZanOS.exe` or use **Settings > Apps > ZanOS
-  1.2 (inside Windows)**, then click Remove. It removes the recorded boot entry
+  1.3 (inside Windows)**, then click Remove. It removes the recorded boot entry
   and any extra ZanOS boot entries, the boot loader and `C:\ZanOS` with all
   files in it.
 - `Install-ZanOS.exe --dry-run --iso <iso>` checks the steps without changes.
@@ -556,13 +556,13 @@ the unpacked root file system again and drops the old squash and ISO markers. It
 skips the package install and the downloaded layers, so it takes seconds instead
 of many minutes; `pack` then still compresses the system image and writes the ISO.
 
-The output is `ZanOS-1.2-amd64-workstation-server.iso` with its `.sha256` file next to it. This is
+The output is `ZanOS-1.3-amd64-workstation-server.iso` with its `.sha256` file next to it. This is
 the same name as the file in `dist/`, so the image needs no new name.
 
 ### Source package for the web site
 
 `bash distro.sh` on Linux, WSL or Git Bash, or `distro.bat` on Windows, packages the complete
-source as `site/downloads/ZanOS-1.2-source.tar.gz` with its `.sha256` file. It updates the
+source as `site/downloads/ZanOS-1.3-source.tar.gz` with its `.sha256` file. It updates the
 SHA-256 hash on the download page (`site/download.html`).
 
 The archive holds the ZanOS project folder and `os-sources/`, the source code of the
@@ -578,7 +578,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,391,589,033 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,391,590,429 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads
@@ -631,7 +631,7 @@ the ISO: build it with `./build.sh pack`, copy it to `dist/` and
 | `tools/make-zubi-zip.py` | Builds `site/downloads/ZanOS-Zubi.zip` and its `.sha256` file from `zubi/`, and updates the Zubi hash and size on `site/download.html`. Run it after `zubi/build-zubi.sh` or a change to `zubi/README.txt`. |
 | `tools/release.sh` | Runs the release rebuild steps in order: Zubi ZIP, source archive, the automatic block in `CHANGES.md`, then `tools/check-site-hashes.sh`. |
 | `tools/check-sha256-paths.sh` | Checks that every tracked `.sha256` file under `site/downloads/`, `dist/` and `zubi/` names only its own file, with no build path. Runs in the GitHub Action. |
-| `tools/check-version-packages.py` | Checks that the version string from `overlay/etc/os-release` (`1.2`) is in the version files and docs (`os-release`, `lsb-release`, installer branding, `zanos.1`, welcome page, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html`, `CHANGES.md`), that the package block in `README.md` holds the same packages in the same order as `packages.list`, and that a change to `packages.list` adds a note about the packages to `CHANGES.md`. Runs in the GitHub Action. |
+| `tools/check-version-packages.py` | Checks that the version string from `overlay/etc/os-release` (`1.3`) is in the version files and docs (`os-release`, `lsb-release`, installer branding, `zanos.1`, welcome page, `README.md`, `site/index.html`, `site/download.html`, `site/docs.html`, `CHANGES.md`), that the package block in `README.md` holds the same packages in the same order as `packages.list`, and that a change to `packages.list` adds a note about the packages to `CHANGES.md`. Runs in the GitHub Action. |
 
 ---
 
@@ -648,7 +648,7 @@ python3 -m http.server 8000
 
 The download buttons read `downloads/`, a folder inside the site. It holds the image, its
 hash file, the Zubi package `ZanOS-Zubi.zip` with its hash file, and the source archive
-`ZanOS-1.2-source.tar.gz` with its hash file. `ZanOS-Zubi.zip` is built from the `zubi/`
+`ZanOS-1.3-source.tar.gz` with its hash file. `ZanOS-Zubi.zip` is built from the `zubi/`
 folder (the `Install-ZanOS.exe` and `Uninstall-ZanOS.exe` C++ programs, `boot/` files,
 `README.txt` and `iso.sha256`) with `python3 tools/make-zubi-zip.py`, and is small, so it stays
 in `site/downloads/`. The same Zubi files are on the ISO in `zubi/`. The image and its
@@ -665,7 +665,7 @@ the folder to `dist/` on a Linux web server instead of copying the image.
 ## Notes
 
 - The boot menu shows on the image. Press Enter for
-  `ZanOS 1.2 (Northern Lights) - live desktop`.
+  `ZanOS 1.3 (Northern Lights) - live desktop`.
 - The login window runs on virtual terminal 7 and the desktop re-uses it. Press
   `Ctrl+Alt+F7` if the screen shows text.
 - The boot screen is a Plymouth theme named `zanos`. Its picture is
