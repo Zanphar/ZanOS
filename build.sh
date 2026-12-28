@@ -405,6 +405,7 @@ apply_overlay() {
             "$CHROOT/etc/kernel" "$CHROOT/etc/kernel/postinst.d" \
             "$CHROOT/usr/local/sbin" 2>/dev/null || true
   chmod 755 "$CHROOT/etc/initramfs-tools/hooks/zz-zubi" \
+            "$CHROOT/etc/initramfs-tools/hooks/zz-cpu-microcode" \
             "$CHROOT/etc/initramfs-tools/scripts/local-top/zz-zubi" \
             "$CHROOT/etc/initramfs-tools/scripts/init-bottom/zz-zubi" \
             "$CHROOT/usr/local/sbin/zanos-zubi-update-grub" \
@@ -1020,7 +1021,7 @@ EOS
           *"kernel/x86/microcode/$u"*)
             ok "$u is in $(basename "$k")" ;;
           *)
-            warn "$u is missing from $(basename "$k")" ;;
+            die "$u is missing from $(basename "$k")" ;;
         esac
       done
     done
@@ -1366,6 +1367,65 @@ update_efi_img() {
   rm -rf "$dir"
 }
 
+# Make sure a start image outside the chroot (a live ISO image) holds the CPU
+# microcode for AMD and Intel CPUs. The Debian live base start image has only
+# the Intel microcode. When a file is missing, add one early start archive in
+# front with the missing microcode files; the kernel reads it first.
+ensure_microcode() {
+  local initrd="$1" list have_amd=0 have_intel=0 tmp
+  [ -f "$initrd" ] || return 0
+  list="$(lsinitramfs "$initrd" 2>/dev/null || true)"
+  case "$list" in *kernel/x86/microcode/AuthenticAMD.bin*) have_amd=1;; esac
+  case "$list" in *kernel/x86/microcode/GenuineIntel.bin*) have_intel=1;; esac
+  if [ "$have_amd" = 1 ] && [ "$have_intel" = 1 ]; then
+    ok "AMD and Intel microcode are in $(basename "$initrd")"
+    return 0
+  fi
+  command -v cpio >/dev/null 2>&1 || die "cpio is missing; cannot add microcode to $(basename "$initrd")"
+  tmp="$(mktemp -d)"
+  mkdir -p "$tmp/root/kernel/x86/microcode"
+  if [ "$have_amd" = 0 ]; then
+    if ls "$CHROOT"/usr/lib/firmware/amd-ucode/*.bin >/dev/null 2>&1; then
+      find "$CHROOT/usr/lib/firmware/amd-ucode/." -maxdepth 1 -type f -print0 |
+        LC_ALL=C sort -z | xargs -0 -r cat > "$tmp/root/kernel/x86/microcode/AuthenticAMD.bin"
+    fi
+  fi
+  if [ "$have_intel" = 0 ]; then
+    rm -f "$CHROOT/tmp/zanos-ucode.cpio"
+    chroot "$CHROOT" iucode_tool -q --write-earlyfw=/tmp/zanos-ucode.cpio /usr/lib/firmware/intel-ucode >/dev/null 2>&1 || true
+    if [ -s "$CHROOT/tmp/zanos-ucode.cpio" ]; then
+      mkdir -p "$tmp/intel"
+      (cd "$tmp/intel" && cpio -idmu --quiet) < "$CHROOT/tmp/zanos-ucode.cpio" >/dev/null 2>&1 || true
+      cp -f "$tmp/intel/kernel/x86/microcode/GenuineIntel.bin" "$tmp/root/kernel/x86/microcode/GenuineIntel.bin" 2>/dev/null || true
+    fi
+    rm -f "$CHROOT/tmp/zanos-ucode.cpio"
+  fi
+  if [ ! -s "$tmp/root/kernel/x86/microcode/AuthenticAMD.bin" ] &&
+     [ ! -s "$tmp/root/kernel/x86/microcode/GenuineIntel.bin" ]; then
+    rm -rf "$tmp"
+    die "could not build the microcode archive for $(basename "$initrd")"
+  fi
+  (cd "$tmp/root" && find . -type f -print0 | LC_ALL=C sort -z |
+    cpio --null -R 0:0 -H newc -o --quiet) > "$tmp/early.cpio"
+  rm -rf "$tmp/root" "$tmp/intel"
+  if [ ! -s "$tmp/early.cpio" ]; then
+    rm -rf "$tmp"
+    die "could not build the microcode archive for $(basename "$initrd")"
+  fi
+  cat "$tmp/early.cpio" "$initrd" > "$initrd.tmp" && mv -f "$initrd.tmp" "$initrd"
+  rm -rf "$tmp"
+  list="$(lsinitramfs "$initrd" 2>/dev/null || true)"
+  case "$list" in
+    *kernel/x86/microcode/AuthenticAMD.bin*) ;;
+    *) die "AuthenticAMD.bin is missing from $(basename "$initrd")" ;;
+  esac
+  case "$list" in
+    *kernel/x86/microcode/GenuineIntel.bin*) ;;
+    *) die "GenuineIntel.bin is missing from $(basename "$initrd")" ;;
+  esac
+  ok "AMD and Intel microcode added to $(basename "$initrd")"
+}
+
 write_iso() {
   if has iso && [ -f "$OUT" ]; then
     skip "ISO is already built ($(du -h "$OUT" | cut -f1))"
@@ -1428,6 +1488,14 @@ EOS
     ok "kernel and start image copied from the image ($kver) (versioned files only; the generic /live/vmlinuz and /live/initrd.img stay live-capable)"
   fi
 
+  # Every start image on the ISO must carry both CPU microcode updates.
+  # The Debian live base start image has only the Intel microcode.
+  local img
+  for img in "$ISO_DIR"/live/initrd.img-*; do
+    [ -f "$img" ] || continue
+    ensure_microcode "$img"
+  done
+
   # Keep the generic live-boot files live-capable. A previous build (or the
   # base image) may have left the Zubi kernel there, whose initrd has no
   # live-boot scripts and panics in initramfs. Restore them from a kernel that
@@ -1448,6 +1516,7 @@ EOS
   else
     warn "no live kernel found; the generic /live files are left unchanged"
   fi
+  [ -f "$ISO_DIR/live/initrd.img" ] && ensure_microcode "$ISO_DIR/live/initrd.img"
 
   # The license file ships at the top of the ISO and in the Zubi folder.
   if [ -f "$HERE/LICENSE.md" ]; then

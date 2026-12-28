@@ -28,6 +28,14 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### AMD and Intel microcode in every start image, and a guard for it
+
+- `overlay/etc/initramfs-tools/hooks/zz-cpu-microcode` (new): a hook that runs last when `update-initramfs` makes a start image. It checks the early archive for `kernel/x86/microcode/AuthenticAMD.bin` and `GenuineIntel.bin` and adds each missing file, whatever CPU is in the PC and whatever the settings in `/etc/default/amd64-microcode` and `/etc/default/intel-microcode` say. So a package update, config reset or start-image rebuild on an AMD or Intel PC cannot remove the microcode again.
+- The live desktop and safe graphics boot entries on the ISO use `/live/initrd.img-6.12.117+deb13-amd64` from the Debian live base ISO. That start image held only the Intel microcode. `build.sh` now calls `ensure_microcode` for every `/live/initrd.img-*` file and for the generic `/live/initrd.img`, and adds both microcode files in a small early start archive in front when one is missing. The start-image check after `update-initramfs` also stops the build with an error (`die`) on a missing microcode file instead of only a warning.
+- Rebuilt `ZanOS-1.3-amd64-workstation-server.iso` with `bash ./build.sh overlay` and `bash ./build.sh pack` in WSL: 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `83cc0e802e8367391169dd8d82ca1077ca7e2d5d9ef15d0b877fcd5b9ab36633` (was `d2e83f46cc6e1e6b0df2f3e20db690475a751ae2378afd9f1895662da8a92a2a`). The build log shows `AMD and Intel microcode added to initrd.img-6.12.117+deb13-amd64`, `AMD and Intel microcode are in initrd.img-6.12.122+deb13-amd64` and `AMD and Intel microcode are in initrd.img`. Checked with `lsinitramfs` on the three `/live/initrd.img*` files extracted from the ISO: each holds `kernel/x86/microcode/AuthenticAMD.bin` and `GenuineIntel.bin`. Copied the ISO to `dist/` and `site/downloads/`; updated the ISO `.sha256` files, `zubi/iso.sha256`, `site/download.html` and `README.md`.
+- Rebuilt `site/downloads/ZanOS-Zubi.zip` with the new `zubi/iso.sha256`: 2,952,723 bytes (2.8 MB), SHA-256 `3d665edccc4af7581126afe11450a16a9f37fba5e222b8972836116e67a213fd` (was `8e5be78e17666c3940c687b464c5493292a97435f25354da675a9a0e713fd884`). `tools/make-zubi-zip.py` updated the Zubi hash on `site/download.html` and the automatic block in `CHANGES.md`.
+- Rebuilt `site/downloads/ZanOS-1.3-source.tar.gz` with `bash distro.sh` in WSL so the archive holds `zz-cpu-microcode`, `ensure_microcode` in `build.sh`, the updated docs and this change log: 10,390,944,365 bytes (9.68 GiB); SHA-256 `a2f83ed8b9fe0e86a1def84cfc83e5549a65ad63ad409cf858f54681baae3032` is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`. Updated the hash and size on `site/download.html`, the size in `README.md` and the automatic block in `CHANGES.md`; `sha256sum -c` and `gzip -t` pass and `tools/check-site-hashes.sh` reports OK.
+
 ### Zubi old-install cleanup and start diagnostics
 
 - `zubi/src/zanos-zubi.cpp`: the uninstaller now finds and removes every ZanOS boot entry in the Windows and firmware menus by description or loader path, including old `ZanOS 1.1` and `ZanOS 1.2` entries and entries without a saved GUID. It always tries to remove `\EFI\ZanOS`, removes old `wubildr`, `wubildr.mbr` and `ZanOS.install.lock` files on the install drive and `C:`, removes `C:\ProgramData\ZanOS` logs, and deletes the old `SOFTWARE\ZanOS` key and the 32-bit `WOW6432Node` uninstall key. Rebuilt `zubi/Install-ZanOS.exe` (SHA-256 `f51a18d810442e55df23f0c5a1a2e193c0fb4acda2a542e63877061cc8c8c76e`), `zubi/Uninstall-ZanOS.exe` (`68de3ca5cea87a98517241de038777352af125a945317ab36d1ed53d89b32221`) and `zubi/Resize-ZanOS.exe` (`8a1979f535ae08809b3868cd070e03e43d41803c686df4dd74a99b4209e68343`) with `zubi/build-zubi.sh`; the self-tests pass.
@@ -661,9 +669,9 @@ completed changes and gives the rules for future changes and updates.
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
-  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `d2e83f46cc6e1e6b0df2f3e20db690475a751ae2378afd9f1895662da8a92a2a`.
-  - Zubi package: `ZanOS-Zubi.zip`, 2,952,723 bytes (2884 KB), SHA-256 `8e5be78e17666c3940c687b464c5493292a97435f25354da675a9a0e713fd884`.
-  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,929,400 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
+  - ZanOS ISO: `ZanOS-1.3-amd64-workstation-server.iso`, 7,384,301,568 bytes (6.88 GiB), built 28 Dec 2026, SHA-256 `83cc0e802e8367391169dd8d82ca1077ca7e2d5d9ef15d0b877fcd5b9ab36633`.
+  - Zubi package: `ZanOS-Zubi.zip`, 2,952,723 bytes (2884 KB), SHA-256 `3d665edccc4af7581126afe11450a16a9f37fba5e222b8972836116e67a213fd`.
+  - Source archive: `ZanOS-1.3-source.tar.gz`, 10,390,944,365 bytes (9.68 GiB); its SHA-256 is in `site/downloads/ZanOS-1.3-source.tar.gz.sha256`.
 <!-- artifacts:end -->
 
 ## 2026-12-18

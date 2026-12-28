@@ -1,0 +1,59 @@
+#!/bin/sh
+# ZanOS: always keep the AMD and Intel CPU microcode updates in the start
+# image. Package updates can reset the settings in /etc/default or regenerate
+# the start image on a PC with the other CPU vendor, so this hook runs last
+# and adds each missing microcode file on its own.
+PREREQ=""
+prereqs()
+{
+    echo "$PREREQ"
+}
+case $1 in
+    prereqs)
+        prereqs
+        exit 0
+        ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+AUCODE_FW_DIR=/usr/lib/firmware/amd-ucode
+IUCODE_FW_DIR=/usr/lib/firmware/intel-ucode
+early="${__TMPEARLYCPIO:-}"
+have_amd=0
+have_intel=0
+if [ -n "$early" ] && [ -f "$early" ]; then
+    grep -aq 'kernel/x86/microcode/AuthenticAMD.bin' "$early" && have_amd=1
+    grep -aq 'kernel/x86/microcode/GenuineIntel.bin' "$early" && have_intel=1
+fi
+[ "$have_amd" = 1 ] && [ "$have_intel" = 1 ] && exit 0
+
+tmp="$(mktemp -d "${TMPDIR:-/var/tmp}/zanos-ucode-XXXXXXXXXX")" || exit 0
+mkdir -p "$tmp/root/kernel/x86/microcode"
+if [ "$have_amd" = 0 ] && [ -d "$AUCODE_FW_DIR" ]; then
+    find "$AUCODE_FW_DIR/." -maxdepth 1 -type f -print0 2>/dev/null |
+        LC_ALL=C sort -z | xargs -0 -r cat 2>/dev/null \
+        > "$tmp/root/kernel/x86/microcode/AuthenticAMD.bin" || true
+fi
+if [ "$have_intel" = 0 ] && [ -d "$IUCODE_FW_DIR" ] &&
+   command -v iucode_tool >/dev/null 2>&1 && command -v cpio >/dev/null 2>&1; then
+    iucode_tool -q --write-earlyfw="$tmp/intel.cpio" "$IUCODE_FW_DIR" \
+        >/dev/null 2>&1 || true
+    if [ -s "$tmp/intel.cpio" ]; then
+        mkdir -p "$tmp/intel"
+        (cd "$tmp/intel" && cpio -idmu --quiet) < "$tmp/intel.cpio" \
+            >/dev/null 2>&1 || true
+        if [ -f "$tmp/intel/kernel/x86/microcode/GenuineIntel.bin" ]; then
+            cp -f "$tmp/intel/kernel/x86/microcode/GenuineIntel.bin" \
+                "$tmp/root/kernel/x86/microcode/GenuineIntel.bin"
+        fi
+    fi
+fi
+if [ -s "$tmp/root/kernel/x86/microcode/AuthenticAMD.bin" ] ||
+   [ -s "$tmp/root/kernel/x86/microcode/GenuineIntel.bin" ]; then
+    (cd "$tmp/root" && find . -type f -print0 | LC_ALL=C sort -z |
+        cpio --null -R 0:0 -H newc -o --quiet) > "$tmp/early.cpio" || true
+    [ -s "$tmp/early.cpio" ] && prepend_earlyinitramfs "$tmp/early.cpio"
+fi
+rm -rf "$tmp"
+exit 0

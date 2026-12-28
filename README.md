@@ -24,7 +24,7 @@ A `.sha256` file sits next to it:
 
 | File | SHA-256 |
 | --- | --- |
-| `ZanOS-1.3-amd64-workstation-server.iso` | `d2e83f46cc6e1e6b0df2f3e20db690475a751ae2378afd9f1895662da8a92a2a` |
+| `ZanOS-1.3-amd64-workstation-server.iso` | `83cc0e802e8367391169dd8d82ca1077ca7e2d5d9ef15d0b877fcd5b9ab36633` |
 
 ### `ZanOS-1.3-amd64-workstation-server.iso` — the product
 
@@ -212,8 +212,13 @@ Notes:
   `C:\ZanOS\zubi-boot.log` and, on an error, `C:\ZanOS\zubi-last-error.txt`.
   The Zubi boot shows its messages on the screen (no quiet or splash option),
   so an error text is visible before the shell prompt.
-- The start image (`initrd.img`) carries the CPU microcode for AMD and Intel
-  CPUs. `build.sh` checks both microcode files in every start image.
+- Every start image carries the CPU microcode for AMD and Intel CPUs: the
+  Zubi and installed system images, and the live desktop and safe graphics
+  images on the ISO. The hook
+  `overlay/etc/initramfs-tools/hooks/zz-cpu-microcode` runs last when an
+  initramfs is made and adds each missing microcode file, also after a package
+  or kernel update. `build.sh` checks both files in every start image and
+  stops with an error if one is missing.
 - `zubi/README.txt` has the full steps and the common problems.
 - Secure Boot uses a signed boot chain: `shimx64.efi` -> `grubx64.efi` -> ZanOS kernel. The shim is the Debian 13 shim, signed by Microsoft. GRUB (`grubx64.efi`, with SBAT metadata) and the ZanOS kernel are signed with the ZanOS Machine Owner Key (MOK), so after the one-time enrolment the shim trusts them. The installer now stages the MOK for enrolment automatically on UEFI Secure Boot systems: it writes the `MokNew` and `MokAuth` EFI variables, so MokManager already has the key ready. On the first start, shim starts MokManager (`mmx64.efi`) by itself and shows a blue screen for confirmation: if "Verification failed" appears, press Enter; press Enter at "Shim UEFI key management", pick **Enroll MOK**, pick **Continue**, pick **Yes**, enter the password `1`, and pick **Reboot**. After that, ZanOS starts with Secure Boot on. You enrol the key only once per computer. The installer copies these files to `\EFI\ZanOS` on the EFI System Partition and creates the boot entry for `shimx64.efi`.
 - To build the two programs again, run `zubi/build-zubi.sh` (needs
@@ -593,7 +598,7 @@ software in the image:
   icon themes. Darling has 161 archives: the main repository and its 160
   submodules.
 
-The archive is 9.68 GiB (10,390,929,400 bytes). Before it makes the archive, the script runs
+The archive is 9.68 GiB (10,390,944,365 bytes). Before it makes the archive, the script runs
 `tools/get-os-sources.sh` or `tools/get-os-sources.ps1`. That script downloads
 any missing or damaged file in `os-sources/` from the list `tools/os-sources.tsv`
 and checks each SHA-256 hash. The first run needs network access and downloads
