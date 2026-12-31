@@ -28,6 +28,10 @@ completed changes and gives the rules for future changes and updates.
 
 ## Unreleased
 
+### QEMU boot smoke test for the ISO
+
+- Added `tools/smoke-iso.sh`. It pulls each `/live/initrd.img*` start image from the ISO and checks with `lsinitramfs` that it holds `kernel/x86/microcode/AuthenticAMD.bin` and `kernel/x86/microcode/GenuineIntel.bin`. Then it starts the live kernel and live start image from the ISO in QEMU twice, with the AMD CPU model `EPYC` and the Intel CPU model `Skylake-Client`, and checks that the kernel starts, the early start shell opens and `/proc/cpuinfo` shows the right CPU vendor. It does no full live boot, so it takes about one minute. Ran it against the current `ZanOS-1.3-amd64-workstation-server.iso` (SHA-256 `83cc0e802e8367391169dd8d82ca1077ca7e2d5d9ef15d0b877fcd5b9ab36633`): all three start images hold both microcode files, and the AMD and Intel boots pass. No artifact changed, so the hashes are the same.
+
 <!-- artifacts:start -->
 <!-- Written by tools/update-changes.py. Do not edit this block by hand. -->
 - **Current artifacts (automatic).**
